@@ -52,37 +52,25 @@ STATE
 
 NEXT
 
-  1. Fred retries 0.1.8 (WAITING FOR FRED): on
-     tests/fixtures/oversized.pdf, both page edges are
-     reachable (left edge at scroll_x 0, right edge at full
-     right scroll); Left/Right scroll sideways mid-page and
-     page-jump at the edges. The W13 tiling checks still
-     apply: no seams, no lingering grey after tiles settle,
-     at several zooms and after rotating. The 0.1.3 cache
-     trial is still open too (see W10's record).
-  2. Next PH02 work: the 1,000-page and fractional-scale
-     acceptance checks close PH02 at 0.2.0.
+  1. Next PH02 work: the 1,000-page and fractional-scale
+     acceptance checks close PH02 at 0.2.0. The oversized
+     tiling trial is accepted by Fred on 0.1.8 (2026-12-18,
+     "Works great"); the 0.1.3 cache trial (W10) is still
+     open separately.
 
 WAITING FOR FRED
 
-  Try the graphical build: tam-taos on
-  tests/fixtures/oversized.pdf (one 4000x5000pt page). Zoom
-  in repeatedly until the page is many tiles across, then
-  scroll in every direction: Up/Down and Left/Right arrows
-  (Left/Right move sideways mid-page, page-jump at the
-  edges), tiles fill in (grey only while
-  pending), no seam lines at tile boundaries, memory stays
-  bounded, and zooming back out is sharp again. Rotate with
-  R at high zoom: the same checks apply turned. Scroll-resize
-  and zoom checks from W10 still apply, as do the password
-  and error paths from PH01 (password.pdf password in
-  tests/test_document.c). Undo: make uninstall in this repo.
+  Nothing outstanding on tiling. The W10 scroll-resize and
+  zoom checks still apply when next convenient, as do the
+  password and error paths from PH01 (password.pdf password
+  in tests/test_document.c). Undo: make uninstall in this
+  repo.
 
 WATCH OUT
 
   No Python, in tests, fixtures or playpen either: write scripts
   in Lua 5.5. tests/make-fixtures.lua regenerates multi.pdf,
-  long.pdf and rotated.pdf.
+  long.pdf, rotated.pdf and oversized.pdf.
 
   The dependency list is fixed (arch/dependencies.md). Versions:
   bump the patch for each landed interim milestone (0.1.1,

@@ -127,7 +127,9 @@ Make normal long-document reading responsive.
   the excess width so the leftmost strip was unreachable at
   scroll_x 0. Oversized pages now place by scroll_x alone,
   matching the wanted-tile maths; pages that fit are still
-  centred.
+  centred. Fred accepted the oversized tiling trial on
+  0.1.8 (2026-12-18, "Works great"); the W10 cache trial
+  remains open separately.
 
 ## Acceptance
 
