@@ -1,0 +1,53 @@
+W3 WRITER EXPERIMENT
+
+Date: 2026-12-18
+AI harness: Muse Code 1.5.0-R11039.1
+AI model: muse-ember-1.1
+Commits: f4e07c6 (code and docs; this record lands with the next)
+Continues: W2
+
+GUIDANCE
+
+  Fred: "do the next work slice of tam-taos" (after a plan for
+  the slice was approved with "go").
+
+DONE
+
+  - Playpen writer experiment (playpen/writer-experiment.c,
+    make playpen): bounded indirect-object scan, page contents
+    and /Im1 image resolution, one text operand and one image
+    placement replaced, Flate decode/re-encode through GIO,
+    serialize by verbatim copy with recomputed /Length, xref,
+    trailer /Size and startxref. Input opened read-only.
+  - Original fixtures via playpen/make-fixtures.py (stdlib
+    only): writer-text.pdf (uncompressed) and writer-flate.pdf
+    (FlateDecode), one page, "tam-taos fixture", 2x2 red image.
+  - Both fixtures pass: output reopens through src/document.c
+    with "tam-taos rewritten" and 20000 green pixels, input
+    bytes unchanged (md5 checked; pdftotext corroborates).
+    ASan/UBSan build of the experiment also passes.
+  - Negative cases exit 1 with no output: truncated input,
+    tests/fixtures/password.pdf (encrypted), plain.pdf (no
+    image), missing file.
+  - make test and make sanitize pass unchanged. playpen/ stays
+    out of make test and make install, per README-playpen.
+  - Limits recorded in plans/P01-foundation.md; refinements in
+    P04 (follow the xref, indirect Length, predictors, real
+    tokenizer) and P05 (verbatim baseline, keep untouched
+    streams unrecompressed, reopen-before-success gate).
+
+FAILED
+
+  - First build used wrong GIO names (G_ZLIB_FORMAT_ZLIB and
+    G_CONVERTER_FLAG_FINISH do not exist in this GLib); the
+    real names are G_ZLIB_COMPRESSOR_FORMAT_ZLIB and
+    G_CONVERTER_INPUT_AT_END, from gioenums.h.
+  - First parser rejected plain.pdf: its stream has no line
+    feed before endstream. Reader now accepts both forms;
+    plain.pdf then fails specifically for having no image.
+
+HANDOFF
+
+  - PH01 acceptance is next and waits for Fred: try the
+    graphical build, then VERSION becomes 0.1.0. WHATNOW has
+    the detail.
