@@ -22,10 +22,11 @@ and, in a fit mode, refit against the target page.
 
 | Key | Action |
 |---|---|
-| Page Down, Right, Space | Next page (jump) |
-| Page Up, Left | Previous page (jump) |
+| Page Down, Space | Next page (jump) |
+| Page Up | Previous page (jump) |
 | Home / End | First / last page (jump) |
 | Up / Down | Scroll the stack up/down, across pages |
+| Left / Right | Scroll horizontally inside a page wider than the viewport; at the horizontal edge (or when the page fits) previous/next page (jump) |
 | `+` / `=` or keypad `+` | Zoom in (×1.25), centre point preserved |
 | `-` or keypad `-` | Zoom out (÷1.25), centre point preserved |
 | `0` | Fit page (against the current page) |

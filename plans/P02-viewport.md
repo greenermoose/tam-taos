@@ -4,7 +4,8 @@
   fit-width, single-page navigation and zoom; 0.1.2 = W8 continuous
   scrolling across pages; 0.1.3 = W10 byte-accounted page cache;
   0.1.4 = W11 view rotation; 0.1.5 = W12 canvas focus on open;
-  0.1.6 = W13 tiling oversized pages)
+  0.1.6 = W13 tiling oversized pages;
+  0.1.7 = W14 horizontal arrow scrolling)
 - **Phase:** PH02
 
 ## Goal
@@ -106,6 +107,17 @@ Make normal long-document reading responsive.
   confirmed view rotation works on 0.1.5 (no retry needed). The
   1,000-page and fractional-scale acceptance checks still close
   PH02 at 0.2.0.
+
+- 2026-12-18 (W14): Left/Right horizontal scrolling landed as
+  0.1.7. Fred reported arrow keys scrolling vertically but not
+  horizontally on the oversized page: Left/Right were page
+  jumps, which reset the horizontal offset, and horizontal
+  scrolling existed only for sideways wheel events. Left/Right
+  now scroll horizontally (48 device px, like Up/Down) while
+  the current page is wider than the viewport and can still
+  move that way; at the edge, or when the page fits, they keep
+  their previous/next page meaning. Page Down/Page Up and
+  Space are unchanged.
 
 ## Acceptance
 

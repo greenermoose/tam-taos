@@ -2,7 +2,7 @@
 
 A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 
-- **Current version:** 0.1.6 (`dev`)
+- **Current version:** 0.1.7 (`dev`)
 - **Progress:** PH01 complete at 0.1.0: the native reader foundation
   (window, Poppler/Cairo rendering, build contract) and the writer
   experiment are built, tested and accepted. PH02 in progress toward
@@ -12,7 +12,8 @@ A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
   landed display-only view rotation; 0.1.5 focuses the canvas
   when a document opens so canvas keys work at once; 0.1.6
   tiles oversized pages (1024px tiles) so they render and
-  cache within bounds at any zoom.
+  cache within bounds at any zoom; 0.1.7 makes Left/Right
+  scroll horizontally inside oversized pages.
 - **Versioning:** A phase acceptance bumps the minor version
   (0.1.0, 0.2.0, ...). Between minors, each interim milestone
   that lands bumps the patch version by one, so every landed
@@ -75,6 +76,7 @@ A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 | 0.1.4 | Display-only view rotation 0/90/180/270 (W11). | Built |
 | 0.1.5 | Canvas takes keyboard focus on open (W12). | Built |
 | 0.1.6 | Oversized pages render and cache in tiles (W13). | Built |
+| 0.1.7 | Left/Right scroll horizontally in oversized pages (W14). | Built |
 | 0.2.0 | Make normal long-document reading responsive. | In progress |
 
 ### Phase PH03: Find, selection and document navigation (0.3.0) — [P03-discovery.md](plans/P03-discovery.md)

@@ -1240,14 +1240,40 @@ bool taos_viewer_key(struct taos_viewer *v, uint32_t key, unsigned mods)
 		return false;
 	switch (key) {
 	case ATOM_KEY_PAGEDOWN:
-	case ATOM_KEY_RIGHT:
 	case ATOM_KEY_SPACE:
 		taos_viewer_goto_page(v, v->page + 1);
 		return true;
 	case ATOM_KEY_PAGEUP:
-	case ATOM_KEY_LEFT:
 		taos_viewer_goto_page(v, v->page - 1);
 		return true;
+	case ATOM_KEY_RIGHT:
+	case ATOM_KEY_LEFT: {
+		/* Horizontal scroll while the current page is
+		 * wider than the viewport and can still move that
+		 * way; at the edge (or when the page fits) Left and
+		 * Right keep their previous/next page meaning. */
+		int dx = key == ATOM_KEY_RIGHT ? 48 : -48;
+		double scale = taos_viewer_desired_scale(v);
+		if (scale > 0 && v->pages > 0 && v->view_w > 0) {
+			int page = clamp_page(v, v->page);
+			int max_x = page_dev_w(v, page, scale) - v->view_w;
+			if (max_x > 0) {
+				int want = v->scroll_x + dx;
+				if (want < 0)
+					want = 0;
+				if (want > max_x)
+					want = max_x;
+				if (want != v->scroll_x) {
+					taos_viewer_scroll_by(v,
+						want - v->scroll_x, 0);
+					return true;
+				}
+			}
+		}
+		taos_viewer_goto_page(v,
+			v->page + (key == ATOM_KEY_RIGHT ? 1 : -1));
+		return true;
+	}
 	case ATOM_KEY_HOME:
 		taos_viewer_goto_page(v, 0);
 		return true;

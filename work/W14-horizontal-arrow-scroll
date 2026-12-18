@@ -1,0 +1,49 @@
+W14 HORIZONTAL ARROW SCROLLING
+
+Date: 2026-12-18
+AI harness: Muse Code 1.5.1
+AI model: muse-ember-1.1
+Commits: code, tests and this record land together in the
+0.1.7 commit on dev
+Continues: W13
+
+GUIDANCE
+
+  Fred: "I can scroll up and down with arrow keys but not
+  right and left on the page." (his trial of the W13 build
+  on the oversized fixture)
+
+DONE
+
+  - Diagnosis: Left/Right were bound to previous/next page
+    jumps (taos_viewer_key), and goto_page resets scroll_x,
+    so they could never scroll sideways; horizontal scrolling
+    existed only for horizontal-axis wheel events.
+  - Fix (0.1.7): Left/Right scroll horizontally by 48 device
+    px (like Up/Down) while the current page is wider than
+    the viewport and can still move that way. At the
+    horizontal edge, or when the page fits the viewport,
+    they keep their previous/next page jump meaning; Page
+    Down/Page Up/Space unchanged.
+  - Tests first, failing before the fix on exactly the
+    horizontal checks: test_viewer drives Left/Right on a
+    4000x5000pt page at zoom 1.0 (scroll_x 0 -> 48 -> 96 ->
+    back), at both edges, and confirms Right still jumps
+    pages when the page fits. Validation: make test and
+    make sanitize pass; dev build installed to the local
+    prefix (undo: make uninstall).
+    VERSION 0.1.7; README, ROADMAP, P02, keys and WHATNOW
+    updated together.
+
+FAILED
+
+  - None beyond the expected first test failure.
+
+HANDOFF
+
+  - Fred retries 0.1.7 on oversized.pdf: Left/Right now move
+    sideways while the page is wider than the window, and
+    page-jump at the edges. The 0.1.3 cache trial is still
+    open, as is the rest of the W13 tiling trial. Next PH02
+    work: the 1,000-page and fractional-scale acceptance
+    checks closing PH02 at 0.2.0.

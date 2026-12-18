@@ -425,6 +425,48 @@ int main(void)
 	CHECK(taos_viewer_cache_bytes(&v) == 0);
 	CHECK(!taos_viewer_has_tile(&v, 0, 4.0, 0, 0));
 
+	/* Left/Right scroll horizontally inside a page wider
+	 * than the viewport (0.1.7); at the horizontal edges, and
+	 * when the current page fits the viewport width, they
+	 * keep their page-jump meaning. */
+	{
+		static const double BIG_W[1] = { 4000 };
+		static const double BIG_H[1] = { 5000 };
+		taos_viewer_set_page_sizes(&v, 1, BIG_W, BIG_H);
+		v.mode = TAOS_ZOOM;
+		v.zoom_scale = 1.0;
+		taos_viewer_set_view_size(&v, 612, 792);
+		taos_viewer_goto_page(&v, 0);
+		CHECK(v.scroll_x == 0);
+		CHECK(taos_viewer_key(&v, ATOM_KEY_RIGHT, 0));
+		CHECK(v.scroll_x == 48 && taos_viewer_page(&v) == 0);
+		CHECK(taos_viewer_key(&v, ATOM_KEY_RIGHT, 0));
+		CHECK(v.scroll_x == 96);
+		CHECK(taos_viewer_key(&v, ATOM_KEY_LEFT, 0));
+		CHECK(v.scroll_x == 48);
+		CHECK(taos_viewer_key(&v, ATOM_KEY_LEFT, 0));
+		CHECK(v.scroll_x == 0);
+		/* At the left edge on a one-page document nothing
+		 * moves, and Right at the right edge stays put. */
+		CHECK(taos_viewer_key(&v, ATOM_KEY_LEFT, 0));
+		CHECK(v.scroll_x == 0 && taos_viewer_page(&v) == 0);
+		taos_viewer_scroll_by(&v, 100000, 0);
+		CHECK(v.scroll_x == 4000 - 612);
+		CHECK(taos_viewer_key(&v, ATOM_KEY_RIGHT, 0));
+		CHECK(v.scroll_x == 4000 - 612 && taos_viewer_page(&v) == 0);
+	}
+	/* When the current page fits the viewport width, Right
+	 * still jumps to the next page. */
+	taos_viewer_set_page_sizes(&v, 3, PAGE_WS, PAGE_HS);
+	v.mode = TAOS_ZOOM;
+	v.zoom_scale = 1.0;
+	taos_viewer_set_view_size(&v, 612, 792);
+	taos_viewer_goto_page(&v, 0);
+	CHECK(taos_viewer_key(&v, ATOM_KEY_RIGHT, 0));
+	CHECK(taos_viewer_page(&v) == 1);
+	CHECK(taos_viewer_key(&v, ATOM_KEY_LEFT, 0));
+	CHECK(taos_viewer_page(&v) == 0);
+
 	taos_viewer_free(&v);
 	atom_shutdown();
 	if (failures == 0)
