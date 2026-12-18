@@ -14,6 +14,9 @@ FOR A PARTICULAR PURPOSE.
 
 CODE TAKEN FROM OTHER PROJECTS
 
-None. When a repository takes code from another project, UPSTREAM.md
-lists each piece, its source file and commit, and how it was changed,
-and this section carries that project's copyright notice and license.
+The Make timing helper in tools/make-timer.lua comes from tam-idol
+(commit 86a0030), Copyright (C) 2026 Fred Horch, GPL-3.0-or-later;
+see UPSTREAM.md. When a repository takes code from another project,
+UPSTREAM.md lists each piece, its source file and commit, and how it
+was changed, and this section carries that project's copyright
+notice and license.

@@ -3,7 +3,9 @@
 A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 
 - **Current version:** 0.0.0 (`dev`)
-- **Progress:** Repository foundation complete; PH01 is next.
+- **Progress:** Repository foundation complete. PH01 in progress: the
+  native reader foundation (window, Poppler/Cairo rendering, build
+  contract) is built and tested; the writer experiment is next.
 - **Versioning:** Minor versions introduce new capabilities and patch
   versions fix defects. Component versions are independent of Tamlinux.
   Add minor milestones when substantial work warrants them.
@@ -12,7 +14,7 @@ A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 
 | Phase | Versions | Goal | Plan | Status |
 |---|---|---|---|---|
-| PH01 | 0.1.0 | Native reader foundation | [P01-foundation.md](plans/P01-foundation.md) | Planned |
+| PH01 | 0.1.0 | Native reader foundation | [P01-foundation.md](plans/P01-foundation.md) | In progress |
 | PH02 | 0.2.0 | Reading and navigation | [P02-viewport.md](plans/P02-viewport.md) | Planned |
 | PH03 | 0.3.0 | Find, selection and document navigation | [P03-discovery.md](plans/P03-discovery.md) | Planned |
 | PH04 | 0.4.0 | C17 PDF object reader | [P04-object-reader.md](plans/P04-object-reader.md) | Planned |
@@ -43,7 +45,7 @@ A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 
 | Version | Milestone | Status |
 |---|---|---|
-| 0.1.0 | Open and render a PDF on tam-pane; prove the writer approach early. | Planned |
+| 0.1.0 | Open and render a PDF on tam-pane; prove the writer approach early. | In progress |
 
 ### Phase PH02: Reading and navigation (0.2.0) — [P02-viewport.md](plans/P02-viewport.md)
 

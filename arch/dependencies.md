@@ -27,3 +27,27 @@ must work without qpdf.
 At PH01 record the tested versions and minimum API requirements,
 including the version of tam-atom. Check direct ELF dependencies and
 build manifests with every change to the linked library set.
+
+## Tested versions (PH01, 2026-12-18)
+
+Built and exercised against:
+
+| Library | Version | Source |
+|---|---|---|
+| tam-atom | 0.4.17 (installed) | `$HOME/.local` (pkg-config) |
+| libtam | 0.30.2 (installed) | `$HOME/.local` (pkg-config) |
+| poppler-glib | 26.11.0 | system |
+| cairo | 1.18.6 | system |
+| gio/glib | 2.90.2 | system |
+| Lua (make timer) | 5.5.1 | system |
+| C compiler | GCC 16.2.1, `-std=c17` | system |
+
+Minimum API requirements: the canvas widget, offscreen windows and
+`atom_win_render` in tam-atom (present since 0.4.11); pkg-config
+modules `tam-atom`, `libtam`, `cairo`, `poppler-glib`, `gio-2.0`.
+Direct ELF dependencies of the installed binary are libc, libm,
+libpoppler-glib, libcairo, libgio, libgobject and libglib (plus
+Poppler's own transitive libraries). `make sanitize` runs with
+LeakSanitizer off: libfontconfig and libpoppler keep reachable font
+caches at exit, which the leak report shows with no tam-taos frames;
+ASan and UBSan error detection stays on.

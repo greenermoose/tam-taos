@@ -1,6 +1,7 @@
 # P01 — Native reader foundation
 
-- **Status:** Not started (target {v})
+- **Status:** In progress (0.0.0; viewer foundation landed 2026-12-18,
+  writer experiment next)
 - **Phase:** PH01
 
 ## Goal
@@ -14,6 +15,16 @@ Open and render a PDF on tam-pane; prove the writer approach early.
 - Establish C17 Make targets, link tam-atom/libtam and system Poppler/GLib/Cairo, use the standard make-timer.lua and TIMING flag. Generate --version from VERSION, install/uninstall under PREFIX, and accept an optional local PDF pathname.
 - Create a tam-atom window with controls for opening a local path, a page canvas and readable error state. On a worker open with Poppler, render a page to Cairo ARGB32, and publish an immutable surface to the UI. Document pixel format, stride and lifetime.
 - Try a separate playpen experiment on original small PDFs: parse one text operator and one image placement, serialize a controlled modification using C17 and reopen with Poppler. Demonstrate the approach on a simple uncompressed PDF and a Flate stream through GIO. Record limitations and refine P04/P05 before building the full writer.
+
+## Decided during the phase
+
+- 2026-12-18: the first page is fitted into a fixed 1000x680 box and
+  centred in a canvas of that size; fitting to the live window size
+  and scrolling are PH02 work. A canvas takes its size from
+  `atom_min_size` in tam-atom, which is why the canvas is sized
+  explicitly rather than by expansion.
+- 2026-12-18: `VERSION` stays 0.0.0 while PH01 is in progress and
+  becomes 0.1.0 when the phase acceptance below passes in full.
 
 ## Acceptance
 

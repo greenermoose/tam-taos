@@ -3,7 +3,17 @@
 This file lists every piece of code tam-taos takes from another project.
 An idea taken without its code goes in `ideas/`, not here.
 
-Nothing taken yet.
+## Make timing helper
+
+- **Project:** tam-idol, the Tamlinux repository standard,
+  https://github.com/greenermoose/tam-idol
+- **License:** GPL-3.0-or-later (same author as tam-taos)
+- **Source:** `tools/make-timer.lua`, at tam-idol 1.8.1
+  (commit 86a0030)
+- **Here:** `tools/make-timer.lua`
+- **Changes:** none; copied verbatim, as every tam-idol repository
+  carries its own copy for offline builds.
+- **Taken:** 2026-12-18
 
 ## How to record a piece
 

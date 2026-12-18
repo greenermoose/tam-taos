@@ -30,4 +30,5 @@ KEEPING IT TRUE
 IN THIS REPOSITORY
 
   principles.md   the project design rules and intended architecture
-  dependencies.md the fixed dependency policy
+  dependencies.md the fixed dependency policy and tested versions
+  data-structures.md the page image and worker structures

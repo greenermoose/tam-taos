@@ -1,0 +1,125 @@
+# tam-taos: the Tamlinux PDF viewer and editor. Plain Make; no other
+# build system.
+#
+#   make            build build/tam-taos
+#   make test       unit tests, the offscreen window test, the headless
+#                   tam-pane check (skipped without a tam-pane build),
+#                   and the version check
+#   make sanitize   the tests again, built with ASan and UBSan
+#   make install    install to PREFIX (default $HOME/.local)
+#   make uninstall  remove what install put there
+#   make clean      remove build/
+#
+# Dependencies are the fixed set in arch/dependencies.md: tam-atom,
+# libtam, system Poppler (poppler-glib), Cairo and GLib/GIO, found
+# through pkg-config. See arch/dependencies.md for versions.
+
+LUA ?= lua
+TIMING ?= 1
+export TIMING
+
+MAKE_TIMER  := $(if $(wildcard $(CURDIR)/tools/make-timer.lua),$(LUA) $(CURDIR)/tools/make-timer.lua,)
+RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,)
+RUN_STAGE    = $(if $(MAKE_TIMER),$(MAKE_TIMER) run,sh -c 'shift; exec "$$@"' _)
+
+PREFIX ?= $(HOME)/.local
+BINDIR ?= $(PREFIX)/bin
+# A tam-pane build for the headless check; skipped when it is missing.
+TAM_PANE ?= ../tam-pane/build/tam-pane
+
+export PKG_CONFIG_PATH := $(HOME)/.local/lib/pkgconfig$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH))
+PKG_CONFIG ?= pkg-config
+PKGS := tam-atom libtam cairo poppler-glib gio-2.0
+TAOS_CFLAGS := $(shell $(PKG_CONFIG) --cflags $(PKGS))
+TAOS_LIBS := $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm -lpthread
+
+# Where objects and binaries go; make sanitize uses build/sanitize.
+B ?= build
+
+VERSION := $(shell tr -d '[:space:]' < VERSION)
+
+CFLAGS ?= -O2 -g
+override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wvla \
+	-D_XOPEN_SOURCE=700 -Iinclude -I$(B)/include -Isrc \
+	-DTAOS_VERSION='"$(VERSION)"' \
+	-ffile-prefix-map=$(CURDIR)=. -MMD -MP \
+	$(TAOS_CFLAGS)
+
+CORE_SRCS = src/document.c src/viewer.c
+SRCS = $(CORE_SRCS) src/main.c
+CORE_OBJS = $(patsubst src/%.c,$(B)/obj/%.o,$(CORE_SRCS))
+OBJS = $(patsubst src/%.c,$(B)/obj/%.o,$(SRCS))
+VERSION_H = $(B)/include/taos/version.h
+
+TESTS = $(B)/tests/test_document $(B)/tests/test_viewer
+
+all:
+	+@$(RUN_SESSION) "tam-taos: all" $(MAKE) --no-print-directory _all
+
+_all:
+	+@$(RUN_STAGE) "Build tam-taos" $(MAKE) --no-print-directory $(B)/tam-taos
+
+$(VERSION_H): VERSION
+	@mkdir -p $(@D)
+	printf '%s\n' '/* Generated from VERSION by make. */' \
+		'#ifndef TAOS_VERSION_H' '#define TAOS_VERSION_H' \
+		'#define TAOS_VERSION_STRING "$(VERSION)"' '#endif' > $@
+
+$(B)/obj/%.o: src/%.c $(VERSION_H)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(B)/tam-taos: $(OBJS)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(TAOS_LIBS)
+
+$(B)/tests/test_document: tests/test_document.c $(CORE_OBJS)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/test_document.c $(CORE_OBJS) $(TAOS_LIBS)
+
+$(B)/tests/test_viewer: tests/test_viewer.c $(B)/tam-taos
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/test_viewer.c $(CORE_OBJS) $(TAOS_LIBS)
+
+test:
+	+@$(RUN_SESSION) "tam-taos: test" $(MAKE) --no-print-directory _test
+
+_test:
+	+@$(RUN_STAGE) "Build tests and tam-taos" $(MAKE) --no-print-directory $(TESTS) $(B)/tam-taos
+	@$(RUN_STAGE) "Unit tests" sh -c 'for t in "$$@"; do "$$t" || exit 1; done' _ $(TESTS)
+	@$(RUN_STAGE) "Version check" sh -c 'test "$$($(B)/tam-taos --version)" = "tam-taos $(VERSION)" || { echo "version: FAILED (tam-taos does not say $(VERSION))"; exit 1; }; echo "version: tam-taos $(VERSION): ok"'
+	@$(RUN_STAGE) "Headless check" sh tests/headless.sh $(B)/tam-taos $(TAM_PANE)
+
+sanitize:
+	+@$(RUN_SESSION) "tam-taos: sanitize" $(MAKE) --no-print-directory _sanitize
+
+_sanitize:
+	@# LeakSanitizer off: libfontconfig/libpoppler keep reachable
+	@# font caches at exit (verified: no tam-taos frames in the
+	@# report); ASan/UBSan error detection stays on.
+	+@ASAN_OPTIONS=detect_leaks=0 $(MAKE) --no-print-directory B=build/sanitize \
+		CFLAGS='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all' \
+		LDFLAGS='-fsanitize=address,undefined' _test
+
+install:
+	+@$(RUN_SESSION) "tam-taos: install" $(MAKE) --no-print-directory _install
+
+_install:
+	+@$(RUN_STAGE) "Build tam-taos" $(MAKE) --no-print-directory $(B)/tam-taos
+	@$(RUN_STAGE) "Install tam-taos" install -Dm755 $(B)/tam-taos $(DESTDIR)$(BINDIR)/tam-taos
+
+uninstall:
+	+@$(RUN_SESSION) "tam-taos: uninstall" $(MAKE) --no-print-directory _uninstall
+
+_uninstall:
+	@$(RUN_STAGE) "Uninstall tam-taos" rm -f $(DESTDIR)$(BINDIR)/tam-taos
+
+clean:
+	+@$(RUN_SESSION) "tam-taos: clean" $(MAKE) --no-print-directory _clean
+
+_clean:
+	@$(RUN_STAGE) "Remove build output" rm -rf $(B) build
+
+.PHONY: all _all test _test sanitize _sanitize install _install uninstall _uninstall clean _clean
+
+-include $(shell find $(B) -name '*.d' 2>/dev/null)

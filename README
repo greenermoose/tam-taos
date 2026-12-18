@@ -10,9 +10,11 @@ Follows the tam-idol 1.8.1 standard.
 
 STATUS
 
-  Version 0.0.0 is the repository foundation. The program is planned.
-  The first executable milestone is 0.1.0, opening and rendering a PDF
-  on tam-pane. ROADMAP.md gives the path to 1.0.0.
+  Version 0.0.0. The first code slice of 0.1.0 is built: tam-taos
+  opens a local PDF on tam-pane and renders its first page through
+  Poppler and Cairo on a tam-atom canvas, with a password prompt for
+  encrypted files. The native writer experiment is next. ROADMAP.md
+  gives the path to 1.0.0.
 
 GOAL
 
@@ -23,9 +25,23 @@ GOAL
 
 BUILDING AND USING
 
-  There is no executable at 0.0.0. The first code phase will provide
-  Makefile targets for build, test, install, uninstall and clean.
-  Installation will default to PREFIX=$HOME/.local.
+  Needs a C17 compiler, Make, pkg-config, tam-atom and libtam under
+  $HOME/.local, and the system Poppler, Cairo and GLib development
+  files (see arch/dependencies.md for tested versions).
+
+    make          build build/tam-taos
+    make test     unit tests, offscreen window test, version check and
+                  the headless tam-pane check (skipped without a
+                  tam-pane build)
+    make sanitize the tests again with ASan and UBSan
+    make install  install to PREFIX (default $HOME/.local)
+    make uninstall, make clean
+
+  Run tam-taos [FILE.pdf] for the viewer window: type a path (or pass
+  one), add its password if it has one, and click Open. The first
+  page is shown fitted to the canvas. --version prints the version;
+  --screenshot OUT.ppm [FILE.pdf] draws the window offscreen into a
+  PPM file, which is how the headless check exercises rendering.
 
 LICENSE
 
@@ -33,6 +49,8 @@ LICENSE
 
 WHERE THINGS ARE
 
+  src/        the viewer: document module, window, main
+  tests/      document and window tests, PDF fixtures, headless check
   arch/       design principles and dependencies
   ideas/      source reviews and recommendations
   plans/      development phases and acceptance criteria
