@@ -22,6 +22,11 @@ static int failures;
 		}                                                          \
 	} while (0)
 
+static void count_view_request(void *data)
+{
+	(*(int *)data)++;
+}
+
 static bool surface_has_color(const struct atom_surface *s, uint32_t rgb)
 {
 	for (int y = 0; y < s->h; y++)
@@ -43,7 +48,9 @@ int main(void)
 	atom_widget *win = atom_win_offscreen(640, 480, 120);
 	CHECK(win != NULL);
 	struct taos_viewer v;
-	taos_viewer_build(&v, win, NULL, NULL, NULL);
+	int view_requests = 0;
+	taos_viewer_build(&v, win, NULL, NULL, NULL, count_view_request,
+		&view_requests);
 	CHECK(v.canvas != NULL && v.status != NULL);
 
 	/* No image yet: the canvas backdrop is drawn, no red. */
@@ -60,7 +67,7 @@ int main(void)
 	CHECK(img.px != NULL);
 	for (int i = 0; i < img.w * img.h; i++)
 		img.px[i] = 0xffc01020u;
-	taos_viewer_set_image(&v, &img);
+	taos_viewer_set_image(&v, &img, 0, 1.0);
 	CHECK(img.px == NULL); /* ownership moved */
 	s = atom_win_render(win);
 	CHECK(s != NULL);
@@ -70,6 +77,60 @@ int main(void)
 	taos_viewer_set_status(&v, "page 1 of 1");
 	CHECK(atom_label_text_get(v.status) != NULL &&
 		strcmp(atom_label_text_get(v.status), "page 1 of 1") == 0);
+
+	/* View state: fit scale follows the canvas size, navigation
+	 * and zoom notify exactly when the desired view changes.
+	 * Counts are compared as increments because a real draw may
+	 * also record a canvas size and notify. */
+	taos_viewer_set_document(&v, 3);
+	taos_viewer_set_page_size(&v, 612, 792);
+	int before = view_requests;
+	taos_viewer_set_view_size(&v, 612, 792);
+	double ds = taos_viewer_desired_scale(&v);
+	CHECK(ds > 0.99 && ds < 1.01);
+	CHECK(view_requests > before);
+	before = view_requests;
+	taos_viewer_set_view_size(&v, 612, 792);
+	CHECK(view_requests == before); /* same size: coalesced */
+	taos_viewer_set_view_size(&v, 306, 396);
+	ds = taos_viewer_desired_scale(&v);
+	CHECK(ds > 0.49 && ds < 0.51); /* fit-page at half size */
+	CHECK(view_requests > before);
+
+	taos_viewer_goto_page(&v, 1);
+	CHECK(taos_viewer_page(&v) == 1);
+	taos_viewer_goto_page(&v, 99); /* clamped to the last page */
+	CHECK(taos_viewer_page(&v) == 2);
+	CHECK(taos_viewer_key(&v, ATOM_KEY_PAGEUP, 0));
+	CHECK(taos_viewer_page(&v) == 1);
+	CHECK(taos_viewer_key(&v, ATOM_KEY_EQUAL, 0)); /* zoom in */
+	CHECK(v.mode == TAOS_ZOOM);
+	ds = taos_viewer_desired_scale(&v);
+	CHECK(ds > 0.62 && ds < 0.63); /* 0.5 fit x 1.25 */
+	CHECK(taos_viewer_key(&v, ATOM_KEY_0, 0)); /* fit page again */
+	CHECK(v.mode == TAOS_FIT_PAGE);
+	CHECK(!taos_viewer_key(&v, ATOM_KEY_F5, 0));
+
+	/* Scrolling clamps at draw time to the image bounds. */
+	struct taos_image big = { 0 };
+	big.w = 800;
+	big.h = 600;
+	big.stride = 800;
+	big.px = malloc((size_t)big.w * (size_t)big.h * sizeof(uint32_t));
+	CHECK(big.px != NULL);
+	for (int i = 0; i < big.w * big.h; i++)
+		big.px[i] = 0xff20c010u;
+	taos_viewer_set_image(&v, &big, taos_viewer_page(&v), 0.5);
+	CHECK(big.px == NULL);
+	taos_viewer_scroll_by(&v, 100000, 100000);
+	CHECK(atom_win_render(win) != NULL);
+	CHECK(v.view_w > 0 && v.scroll_x == 800 - v.view_w);
+	CHECK(v.view_h > 0 && v.scroll_y == 600 - v.view_h);
+	CHECK(surface_has_color(atom_win_render(win), 0x20c010u));
+
+	/* Changing page resets the scroll offsets. */
+	taos_viewer_goto_page(&v, 0);
+	CHECK(v.scroll_x == 0 && v.scroll_y == 0);
 
 	taos_viewer_free(&v);
 	CHECK(v.image.px == NULL);

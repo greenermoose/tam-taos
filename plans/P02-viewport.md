@@ -1,6 +1,7 @@
 # P02 — Reading and navigation
 
-- **Status:** Not started (target {v})
+- **Status:** In progress (target 0.2.0; W5 landed live fit-page/
+  fit-width, single-page navigation and zoom)
 - **Phase:** PH02
 
 ## Goal
@@ -14,6 +15,17 @@ Make normal long-document reading responsive.
 - Maintain a document-independent viewport in logical pixels; implement continuous scrolling, current page, page jumps, fit width/page, zoom and view rotation.
 - Schedule visible pages before nearby pages; keep a bounded byte-accounted cache, with keys including document revision, page, scale and rotation. Limit allocations and tile oversized pages.
 - Use the tam-atom scale and frame callbacks; cancel queued obsolete jobs and discard stale completed results. Preserve an anchor while zooming or resizing.
+
+## Decided during the phase
+
+- 2026-12-18 (W5): one page at a time first; continuous scrolling,
+  the byte-accounted cache, view rotation and tiling follow in later
+  PH02 slices. The worker reopens the document per render job
+  (path, password, page, scale, generation), keeping today's
+  worker-owns-the-document model; views are latest-wins with one
+  queued slot and stale results are discarded. Live fit derives the
+  scale from the canvas draw area (device pixels) and re-renders at
+  that scale rather than scaling cached pixels.
 
 ## Acceptance
 

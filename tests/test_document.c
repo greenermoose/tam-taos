@@ -126,6 +126,34 @@ int main(void)
 	free(plain_before);
 	free(plain_after);
 
+	/* Multi-page fixture (tests/make-fixtures.py): three pages of
+	 * different sizes, one known line each; regenerate with
+	 * python3 tests/make-fixtures.py if this fails on content. */
+	CHECK(taos_document_open("tests/fixtures/multi.pdf", NULL, &doc, err,
+		    sizeof(err)) == TAOS_OPEN_OK);
+	CHECK(doc != NULL);
+	if (doc != NULL) {
+		double w = 0, h = 0;
+		CHECK(taos_document_n_pages(doc) == 3);
+		CHECK(taos_document_page_size(doc, 0, &w, &h) && w == 612 &&
+			h == 792);
+		CHECK(taos_document_page_size(doc, 1, &w, &h) && w == 792 &&
+			h == 612);
+		CHECK(taos_document_page_size(doc, 2, &w, &h) && w == 306 &&
+			h == 396);
+		CHECK(!taos_document_page_size(doc, 3, &w, &h));
+		char *t2 = taos_document_page_text(doc, 1);
+		CHECK(t2 != NULL && strstr(t2, "tam-taos page two") != NULL);
+		free(t2);
+		struct taos_image img2 = { 0 };
+		CHECK(taos_document_render(doc, 1, 1.0, &img2, err,
+			    sizeof(err)));
+		CHECK(img2.w == 792 && img2.h == 612 && img2.px != NULL);
+		taos_image_free(&img2);
+		taos_document_free(doc);
+		doc = NULL;
+	}
+
 	/* Password fixture: no password and wrong password both ask;
 	 * the right one opens. */
 	CHECK(taos_document_open("tests/fixtures/password.pdf", NULL, &doc,
