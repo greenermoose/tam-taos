@@ -1,6 +1,6 @@
 # P02 — Reading and navigation
 
-- **Status:** In progress (target 0.2.0; 0.1.1 = W5 live fit-page/
+- **Status:** Complete at 0.2.0 (0.1.1 = W5 live fit-page/
   fit-width, single-page navigation and zoom; 0.1.2 = W8 continuous
   scrolling across pages; 0.1.3 = W10 byte-accounted page cache;
   0.1.4 = W11 view rotation; 0.1.5 = W12 canvas focus on open;
@@ -145,9 +145,15 @@ Make normal long-document reading responsive.
   adds a 1.5-scale screenshot, a page-1000 screenshot and the
   --exit-after window over the 1,000-page document. `make test`
   and `make sanitize` pass (LeakSanitizer stays off for the
-  library font caches, as before). PH02 acceptance at 0.2.0
-  still awaits Fred's graphical trial of 0.1.9; nothing in the
-  checks needed a code change.
+  library font caches, as before). Nothing in the checks
+  needed a code change.
+
+- 2026-12-18 (W17): Fred accepted 0.1.9 graphically
+  ("Good enough. I accept."), after asking how to jump to
+  the first, middle and last pages: Home/End do the ends and
+  there is no go-to-page-number control, so the middle is
+  reached by scrolling; he judged that good enough. PH02 is
+  complete at 0.2.0. The next phase is PH03 (P03-discovery).
 
 ## Acceptance
 
