@@ -1,0 +1,38 @@
+W6 INTERIM VERSIONS
+
+Date: 2026-12-18
+AI harness: Muse Code 1.5.0-R11039.1
+AI model: muse-ember-1.1
+Commits: this record and WHATNOW land together; the version
+bump lands with this session's preceding commit
+Continues: W5
+
+GUIDANCE
+
+  Fred: "Create iterim versions between 0.1.0 and 0.2.0. Each
+  0.1.x milestone should have its own distinct version number,
+  e.g. 0.1.1, 0.1.2, etc."
+
+DONE
+
+  - Versioning rule changed (ROADMAP.md): a phase acceptance
+    bumps the minor; between minors each landed interim
+    milestone bumps the patch by one, so every landed slice
+    has a distinct version. 0.2.0 remains the PH02 acceptance
+    and resets the patch.
+  - VERSION is now 0.1.1, naming the W5 increment (live fit,
+    navigation, zoom) as the first interim PH02 milestone.
+    ROADMAP phase/milestone tables, README, P02 status and
+    WHATNOW updated to match. No code change.
+  - make test passes at 0.1.1 (version check reads VERSION);
+    dev build reinstalled to the local prefix.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  - The next landed PH02 slice is 0.1.2. Fred's try of 0.1.1
+    is still pending (WHATNOW); further PH02 slices follow
+    the order recorded there.
