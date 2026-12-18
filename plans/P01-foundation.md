@@ -1,7 +1,7 @@
 # P01 — Native reader foundation
 
-- **Status:** In progress (0.0.0; viewer foundation landed 2026-12-18,
-  writer experiment next)
+- **Status:** In progress (0.0.0; viewer foundation and writer
+  experiment landed 2026-12-18, Fred's acceptance next)
 - **Phase:** PH01
 
 ## Goal
@@ -25,6 +25,19 @@ Open and render a PDF on tam-pane; prove the writer approach early.
   explicitly rather than by expansion.
 - 2026-12-18: `VERSION` stays 0.0.0 while PH01 is in progress and
   becomes 0.1.0 when the phase acceptance below passes in full.
+- 2026-12-18: the writer experiment (playpen/writer-experiment.c)
+  proves the approach on original fixtures: text operand and
+  image placement replaced, both uncompressed and Flate through
+  GIO, output reopened in Poppler with new text and colour,
+  input bytes unchanged. Serialization is verbatim copy of
+  untouched objects plus recomputed /Length, xref and trailer.
+- 2026-12-18: experiment limits, carried into P04/P05: the parser
+  scans objects instead of following the xref (so incremental
+  revisions and duplicate generations are out of scope), needs
+  direct /Length, rejects predictors, /DecodeParms, xref and
+  object streams and encryption, and matches text by literal
+  bytes rather than a content tokenizer. A stream may or may not
+  have a line feed before endstream; the reader accepts both.
 
 ## Acceptance
 

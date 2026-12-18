@@ -81,6 +81,15 @@ $(B)/tests/test_viewer: tests/test_viewer.c $(B)/tam-taos
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/test_viewer.c $(CORE_OBJS) $(TAOS_LIBS)
 
+# The playpen writer experiment (plan P01): built into playpen/,
+# never installed, and not part of make test.
+playpen/writer-experiment: playpen/writer-experiment.c $(CORE_OBJS)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ playpen/writer-experiment.c $(CORE_OBJS) $(TAOS_LIBS)
+
+.PHONY: playpen
+playpen: playpen/writer-experiment
+
 test:
 	+@$(RUN_SESSION) "tam-taos: test" $(MAKE) --no-print-directory _test
 
@@ -119,6 +128,7 @@ clean:
 
 _clean:
 	@$(RUN_STAGE) "Remove build output" rm -rf $(B) build
+	@rm -f playpen/writer-experiment
 
 .PHONY: all _all test _test sanitize _sanitize install _install uninstall _uninstall clean _clean
 

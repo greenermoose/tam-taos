@@ -23,4 +23,16 @@ WHAT GOES HERE
 
 IN THIS REPOSITORY
 
-  Reserved for future runnable examples and original PDF fixtures.
+  writer-experiment.c
+    The P01 writer experiment: parses one text operator and one
+    image placement in a small original PDF, writes a controlled
+    modification in C17 (uncompressed and Flate through GIO),
+    reopens the result with Poppler, and confirms the input bytes
+    are preserved. Build with make playpen, run as
+    playpen/writer-experiment INPUT.pdf OUTPUT.pdf. Evidence for
+    plans P04/P05; limits are recorded in the P01 plan.
+
+  make-fixtures.py
+    Regenerates writer-text.pdf and writer-flate.pdf (stdlib
+    only): one page with the text "tam-taos fixture" and a 2x2
+    red DeviceRGB image placed as /Im1.
