@@ -1,0 +1,65 @@
+W2 VIEWER FOUNDATION
+
+Date: 2026-12-18
+AI harness: Muse Code 1.4.20-R8619.1
+AI model: muse-ember-1.1
+Commits: dbc03a8 (code and docs; this record lands with the next)
+Continues: W1
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-taos" (after a plan for the
+  slice was approved with "go").
+
+DONE
+
+  - C17 build contract: Makefile (all/test/sanitize/install/
+    uninstall/clean) with the tam-idol make timer, --version from
+    VERSION, PREFIX install defaulting to $HOME/.local.
+  - Document module (src/document.c): the only Poppler caller.
+    Opens by path with typed results for missing, damaged and
+    password-protected files; renders a page to an owned Cairo
+    ARGB32 image; extracted text for tests. Renders over 64
+    megapixels are refused.
+  - Viewer window (src/viewer.c, src/main.c): path and password
+    entries, Open button, status line, page canvas. Opening runs
+    on a worker thread that owns its PopplerDocument and publishes
+    an immutable image through a pipe to the UI thread. First page
+    only, fitted into a fixed 1000x680 box (PH02 fits to window).
+  - Original PDF fixtures in tests/fixtures/: plain.pdf written
+    for these tests (612x792, known text and blue rectangle) and
+    password.pdf, the same page encrypted with Ghostscript (user
+    password "taos-test").
+  - Tests: test_document (missing/corrupt/empty paths, password
+    prompt and retry, page size, text, render pixels, input bytes
+    unchanged), test_viewer (offscreen canvas shows the published
+    image), version check, and a headless tam-pane check that maps
+    the real window and renders the fixture. make test and make
+    sanitize pass; install/uninstall into a temporary prefix pass.
+  - arch/data-structures.md records the page image format and
+    lifetime; arch/dependencies.md records tested versions.
+
+FAILED
+
+  - The first headless run segfaulted in the canvas blit: the
+    compositor gave a 704-high window for a 680-high canvas at
+    y=80, and the copy clipped to the canvas rectangle but not to
+    the surface itself, writing past the last row. Fixed by
+    clipping to the surface bounds; the headless check is the
+    regression test. The offscreen test did not catch it because
+    its surface is exactly the window size.
+  - g_filename_to_uri needs an absolute path; relative fixture
+    paths failed until realpath was applied in the open call.
+  - LeakSanitizer under make sanitize reports libfontconfig and
+    libpoppler font caches with no tam-taos frames, so the
+    sanitize target disables leak detection (documented in the
+    Makefile) and keeps ASan/UBSan error detection.
+
+HANDOFF
+
+  - P01's writer experiment is next: a playpen program that parses
+    one text operator and one image placement in original small
+    PDFs, writes a controlled modification in C17, and reopens the
+    result with Poppler. Record its limits, then refine P04/P05.
+  - PH01 acceptance (and VERSION 0.1.0) waits for that experiment
+    plus Fred trying the graphical build.

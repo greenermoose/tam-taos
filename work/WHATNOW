@@ -3,30 +3,38 @@ WHATNOW
 What tam-taos is doing now and what comes next. Read this first; revise
 it at the end of every session (work/README-work).
 
-Updated: 2026-12-18, with W1
+Updated: 2026-12-18, with W2
 
 STATE
 
-  Version 0.0.0 on dev. Repository foundation, source evaluations,
-  fixed dependencies and thirteen minor milestones to 1.0.0 are
-  documented. No executable exists yet. See ROADMAP.md.
+  Version 0.0.0 on dev. PH01 is in progress (W2): tam-taos opens a
+  local PDF in a tam-atom window under tam-pane and renders page 1
+  through Poppler and Cairo on a canvas, on a worker thread.
+  Encrypted files prompt for a password. make test, make sanitize
+  and the headless tam-pane check pass. See ROADMAP.md and
+  plans/P01-foundation.md.
 
 NEXT
 
-  1. Start P01: native tam-atom window and Poppler/Cairo page rendering.
-     Establish the C17 build/check/install contract and test it under
-     tam-pane with an original PDF fixture.
-  2. Run P01's small native writer experiment with text and image
-     replacements. Record evidence and refine P04/P05 before proceeding.
-  3. Complete PH01 acceptance with Fred before starting PH02.
+  1. Run P01's small native writer experiment in playpen/: parse one
+     text operator and one image placement in original small PDFs,
+     serialize a controlled modification in C17 (uncompressed and
+     Flate through GIO), reopen with Poppler, and confirm the input
+     bytes are preserved. Record the limits and refine P04/P05
+     before building the full writer.
+  2. Complete PH01 acceptance with Fred before starting PH02:
+     bump VERSION to 0.1.0, update the plan and roadmap status.
 
 WAITING FOR FRED
 
-  Interactive acceptance of 0.1.0 once its checks pass.
+  Interactive acceptance of 0.1.0 once the writer experiment lands
+  and its checks pass.
 
 WATCH OUT
 
-  The dependency list is fixed. The C17 writer is ours; qpdf is a
-  reference. Existing text/image edits must preserve layout where
-  supported. Never save an ambiguous edit or replace an original
-  until the new PDF is validated. Keep stage decisions separate.
+  The dependency list is fixed (arch/dependencies.md, with tested
+  versions). The C17 writer is ours; qpdf is a reference. Existing
+  text/image edits must preserve layout where supported. Never save
+  an ambiguous edit or replace an original until the new PDF is
+  validated. Keep stage decisions separate. Tests that bind Wayland
+  sockets (the headless check) must run outside the agent sandbox.
