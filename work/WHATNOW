@@ -3,12 +3,13 @@ WHATNOW
 What tam-taos is doing now and what comes next. Read this first;
 revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-18, with W11
+Updated: 2026-12-18, with W12
 
 STATE
 
-  Version 0.1.4 on dev (interim PH02 milestone; PH01 accepted at
-  0.1.0 in W5, 0.1.1 in W5, 0.1.2 in W8, 0.1.3 in W10). PH02 is in
+  Version 0.1.5 on dev (interim PH02 milestone; PH01 accepted at
+  0.1.0 in W5, 0.1.1 in W5, 0.1.2 in W8, 0.1.3 in W10, 0.1.4 in
+  W11). PH02 is in
   progress toward 0.2.0: all pages form one continuous stack at a
   single scale (12pt logical gap, centred horizontally in W8).
   Wheel and arrow scrolling cross page boundaries; the current
@@ -28,17 +29,21 @@ STATE
   View rotation (W11) is display-only: R or Rotate steps
   0/90/180/270 clockwise on top of each page's own /Rotate,
   persists across documents, and preserves the centre page
-  and its fraction within the page. See ROADMAP.md and
-  plans/P02-viewport.md.
+  and its fraction within the page. The canvas takes
+  keyboard focus when a document opens (W12), so canvas
+  keys work at once; tam-atom focus otherwise moves only
+  by Tab/Shift-Tab and a click does not focus the canvas.
+  See ROADMAP.md and plans/P02-viewport.md.
 
 NEXT
 
-  1. Fred tries the rotation increment (WAITING FOR FRED).
-     Judge especially: R/Rotate turns the stack at once with
-     no stale-angle flash, fit modes follow the turned page,
-     turning back reuses the earlier angle's pages, and the
-     centre page does not jump. The 0.1.3 cache trial is
-     still open too (see W10's record).
+  1. Fred retries the rotation trial on 0.1.5 (WAITING FOR
+     FRED; W12 fixed canvas focus, which 0.1.4 lacked).
+     Judge especially: after opening, R turns the stack at
+     once with no stale-angle flash, fit modes follow the
+     turned page, turning back reuses the earlier angle's
+     pages, and the centre page does not jump. The 0.1.3
+     cache trial is still open too (see W10's record).
   2. Next PH02 slice: tiling oversized pages. The 1,000-page
      and fractional-scale acceptance checks close PH02 at
      0.2.0.
@@ -48,8 +53,9 @@ WAITING FOR FRED
   Try the graphical build: tam-taos on
   tests/fixtures/multi.pdf (3 pages, mixed sizes),
   tests/fixtures/long.pdf (24 pages) and
-  tests/fixtures/rotated.pdf (one /Rotate 90 page). Press R
-  (or Rotate) through all four angles: pages turn clockwise,
+  tests/fixtures/rotated.pdf (one /Rotate 90 page). After
+  opening, the canvas has focus: press R (or Rotate) through
+  all four angles: pages turn clockwise,
   fit follows, scrolling still crosses pages, and turning
   back to an earlier angle reappears at once. Scroll-resize
   and zoom checks from W10 still apply, as do the password

@@ -87,6 +87,11 @@ int main(void)
 	v.mode = TAOS_ZOOM;
 	v.zoom_scale = 1.0;
 	taos_viewer_set_page_sizes(&v, 3, PAGE_WS, PAGE_HS);
+	/* Opening a document puts keyboard focus on the canvas, so
+	 * canvas keys (arrows, zoom, R) work without tabbing to it:
+	 * tam-atom focus moves only by keyboard, and a click does
+	 * not focus the canvas. */
+	CHECK(atom_focused(v.canvas));
 	int before = view_requests;
 	taos_viewer_set_view_size(&v, 612, 792);
 	double ds = taos_viewer_desired_scale(&v);

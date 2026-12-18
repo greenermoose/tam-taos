@@ -11,6 +11,10 @@ conflicts with compositor-owned chords.
 
 Canvas keys apply when the canvas has keyboard focus; while a text
 entry has focus, keys keep their text meaning (including Space).
+The canvas takes focus automatically when a document opens, so
+canvas keys work at once after Open. Tam-atom focus moves only by
+keyboard (Tab / Shift-Tab; Shift-Tab from the path entry reaches
+the canvas) - clicking the canvas does not focus it.
 Pages form one continuous stack: scrolling crosses page boundaries
 and the current page (page label) is the page at the viewport
 centre. Page jumps align the target page top with the viewport top

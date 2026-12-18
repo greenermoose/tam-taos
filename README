@@ -10,7 +10,7 @@ Follows the tam-idol 1.8.1 standard.
 
 STATUS
 
-  Version 0.1.4 (interim PH02 milestone toward 0.2.0). tam-taos
+  Version 0.1.5 (interim PH02 milestone toward 0.2.0). tam-taos
   opens a local PDF on tam-pane and renders it through Poppler
   and Cairo on a canvas, with a password prompt for encrypted
   files. PH02 is in progress: live window fitting, page
@@ -20,7 +20,9 @@ STATUS
   page cache with a worker that owns its document landed in
   0.1.3; display-only view rotation (R or the Rotate button,
   0/90/180/270 degrees clockwise on top of each page's own
-  rotation) landed in 0.1.4. ROADMAP.md gives the path to 1.0.0.
+  rotation) landed in 0.1.4, and the canvas takes keyboard
+  focus when a document opens (0.1.5) so canvas keys work at
+  once. ROADMAP.md gives the path to 1.0.0.
 
 GOAL
 

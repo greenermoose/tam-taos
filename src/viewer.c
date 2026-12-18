@@ -748,6 +748,13 @@ void taos_viewer_set_page_sizes(struct taos_viewer *v, int pages,
 			}
 		}
 	}
+	/* A successfully opened document takes canvas keyboard
+	 * focus, so canvas keys work at once: tam-atom focus moves
+	 * only by keyboard (a click does not focus the canvas),
+	 * and focus would otherwise sit on the last-used entry or
+	 * button, where canvas keys do nothing. */
+	if (v->pages > 0 && v->canvas != NULL)
+		atom_focus(v->canvas);
 	sync_labels(v);
 }
 

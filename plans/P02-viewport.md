@@ -3,7 +3,7 @@
 - **Status:** In progress (target 0.2.0; 0.1.1 = W5 live fit-page/
   fit-width, single-page navigation and zoom; 0.1.2 = W8 continuous
   scrolling across pages; 0.1.3 = W10 byte-accounted page cache;
-  0.1.4 = W11 view rotation)
+  0.1.4 = W11 view rotation; 0.1.5 = W12 canvas focus on open)
 - **Phase:** PH02
 
 ## Goal
@@ -78,6 +78,17 @@ Make normal long-document reading responsive.
   Binding `R` was the plan's reversible default, approved without
   change. Tiling oversized pages follows next; the 1,000-page
   and fractional-scale acceptance checks still close PH02.
+
+- 2026-12-18 (W12): canvas focus on open landed as 0.1.5.
+  Fred reported `R` doing nothing on 0.1.4: tam-atom focus
+  moves only by keyboard and a click does not focus the
+  canvas, so after opening, focus sat on the path entry or
+  Open button and canvas keys were inert (the Rotate button
+  worked by mouse). `taos_viewer_set_page_sizes` now focuses
+  the canvas on a successful open, so arrows, zoom and `R`
+  work at once; the password prompt still takes focus when a
+  file is encrypted, and Shift-Tab from the path entry also
+  reaches the canvas. Tiling follows next.
 
 ## Acceptance
 
