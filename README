@@ -1,0 +1,45 @@
+TAM-TAOS - THE TAMLINUX PDF VIEWER AND EDITOR
+
+tam-taos is a graphical PDF viewer and editor for Tamlinux, written
+in C17. It uses tam-atom on Wayland, libtam, and the system Poppler
+C API with Cairo and GLib. It will have its own C17 PDF writer for
+document structure and content editing.
+
+Follows the tam-idol 1.8.1 standard.
+(https://github.com/greenermoose/tam-idol)
+
+STATUS
+
+  Version 0.0.0 is the repository foundation. The program is planned.
+  The first executable milestone is 0.1.0, opening and rendering a PDF
+  on tam-pane. ROADMAP.md gives the path to 1.0.0.
+
+GOAL
+
+  Read PDFs comfortably, navigate and search them, annotate and fill
+  forms, organize pages, and replace individual text runs and images
+  when the layout can be preserved. Unsupported edits must be clear
+  to the user and leave the original file intact.
+
+BUILDING AND USING
+
+  There is no executable at 0.0.0. The first code phase will provide
+  Makefile targets for build, test, install, uninstall and clean.
+  Installation will default to PREFIX=$HOME/.local.
+
+LICENSE
+
+  GNU General Public License, version 3 or later. See COPYRIGHT.
+
+WHERE THINGS ARE
+
+  arch/       design principles and dependencies
+  ideas/      source reviews and recommendations
+  plans/      development phases and acceptance criteria
+  keys/       keyboard interaction design
+  playpen/    future examples and test documents
+  bugs/       known defects
+  reviews/    implementation reviews
+  work/       session history and WHATNOW (read this first)
+  ROADMAP.md  versioned milestones
+  UPSTREAM.md  source attribution

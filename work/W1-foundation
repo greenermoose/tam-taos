@@ -1,0 +1,36 @@
+W1 FOUNDATION
+
+Date: 2026-12-18
+AI harness: codex 0.179.0
+AI model: gpt-6.2-sol
+Commits: d7b4365 (empty development branch bootstrap)
+
+GUIDANCE
+
+  Fred: "Create the tam-taos repo for the tam-taos PDF viewer program
+  for Tamlinux. This will be a graphical PDF viewer and editor,
+  suitable for use on a Tamlinux graphical desktop running tam-pane,
+  that will be written in C17 with minimal dependencies." (excerpt)
+  Fred: "Keep the dependency list fixes and build a PDF writer in C17.
+  See [redacted: local path] for ideas. For 1.0, replace individual
+  text runs and images where layout can be preserved, with clear
+  limits for unsupported files."
+  Fred: "Plan approved. Proceed."
+
+DONE
+
+  - Established the tam-idol 1.8.1 documentation foundation at 0.0.0.
+  - Reviewed Papers, Evince, Poppler and qpdf at recorded revisions.
+  - Planned native viewing and C17 structural/content writing through
+    1.0.0 using the fixed dependency set.
+  - Created the public GitHub repository and checked the idol standard.
+
+FAILED
+
+  The first idol check caught a misplaced bugs README marker.
+  Restored the exact template preamble and rechecked.
+
+HANDOFF
+
+  P01 is the next work. Its writer experiment must inform P04/P05.
+  WHATNOW and ROADMAP.md give the order.

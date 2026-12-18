@@ -1,0 +1,5 @@
+# Reference clones. name URL local-path branch depth
+papers https://gitlab.gnome.org/GNOME/papers.git ~/Code/papers main full
+evince https://gitlab.gnome.org/GNOME/evince.git ~/Code/evince main full
+poppler https://gitlab.freedesktop.org/poppler/poppler.git ~/Code/poppler master full
+qpdf https://github.com/qpdf/qpdf.git ~/Code/qpdf main full
