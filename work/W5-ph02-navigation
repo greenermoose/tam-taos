@@ -1,0 +1,65 @@
+W5 PH02 NAVIGATION AND LIVE FIT
+
+Date: 2026-12-18
+AI harness: Muse Code 1.5.0-R11039.1
+AI model: muse-ember-1.1
+Commits: 83909bf (PH01 acceptance), ec2a00d (code and tests;
+this record lands with the next)
+Continues: W4
+
+GUIDANCE
+
+  Fred: "do the next work slice of tam-taos" (after a plan for
+  the slice was approved with "go"). The plan stated as its
+  highest-risk assumption that "go" meant Fred had tried the
+  graphical build; he approved the plan unchanged, so PH01 is
+  recorded accepted and VERSION is 0.1.0.
+
+DONE
+
+  - PH01 accepted: VERSION 0.1.0; P01, ROADMAP and README updated
+    together (83909bf).
+  - PH02 first increment (ec2a00d), one page at a time: live
+    fit-page and fit-width from the canvas draw area, Prev/Next,
+    go-to by keys, zoom steps (x1.25, clamped 0.05-16), wheel and
+    arrow scrolling with draw-time clamping, page/zoom labels.
+    Actual keys recorded in keys/keybindings.md.
+  - Worker jobs now carry page, scale and a generation; the
+    worker reopens the document per job (its existing model).
+    View changes while busy replace one queued job (latest
+    wins); stale-generation results are discarded undisplayed.
+    Path/password commit only on a current success and clear
+    when a new open starts. arch/data-structures.md updated.
+  - Fixture tests/fixtures/multi.pdf (3 pages, mixed sizes;
+    tests/make-fixtures.py regenerates it, stdlib only):
+    test_document checks sizes, page-2 text and render;
+    test_viewer checks fit following canvas size, coalesced
+    notifications, clamped navigation, zoom/fit keys, scroll
+    clamping and scroll reset on page change; --screenshot
+    gained --page N (page 2 measured 817x631 points of white
+    page in a 1040x760 offscreen window, i.e. live fit).
+  - Validation: make test and make sanitize pass (headless
+    check outside the sandbox); writer experiment passes on
+    both fixtures with input md5s unchanged; temporary-prefix
+    install/--version/uninstall pass. Dev build installed to
+    the local prefix for Fred's try (undo: make uninstall).
+
+FAILED
+
+  - First version dropped the fixed 1000x680 canvas minimum:
+    the canvas collapsed to height 0 (no red block in the
+    viewer test, no page in screenshots). Root cause in
+    tam-atom layout: the top box does not expand into the
+    window by default, and a canvas's measure is zero, so it
+    stayed at natural height. Fix stays in tam-taos: the top
+    box expands (atom_expand 1,1) and the canvas keeps a
+    320x200 minimum as a floor. A tam-atom change was not
+    made in this slice.
+
+HANDOFF
+
+  - Fred tries the PH02 increment (WHATNOW lists what). Next
+    PH02 slices, in plan order: continuous scrolling, then
+    the bounded byte-accounted page cache; rotation and
+    tiling after. Reopen-per-job cost is the thing to feel
+    for when judging whether the cache comes first.

@@ -3,54 +3,51 @@ WHATNOW
 What tam-taos is doing now and what comes next. Read this first; revise
 it at the end of every session (work/README-work).
 
-Updated: 2026-12-18, with W4
+Updated: 2026-12-18, with W5
 
 STATE
 
-  Version 0.0.0 on dev. PH01 is in progress (W2, W3, W4): tam-taos
-  opens a local PDF in a tam-atom window under tam-pane and
-  renders page 1 through Poppler and Cairo on a canvas, on a
-  worker thread. Encrypted files prompt for a password. The
-  playpen writer experiment proves the native-writer approach:
-  it replaces one text operand and one image placement in
-  uncompressed and Flate fixtures, serializes by verbatim copy
-  with recomputed xref, and the output reopens in Poppler with
-  the input bytes unchanged. W4 re-verified every agent-side
-  PH01 acceptance item fresh at the W3 commit (make test,
-  make sanitize, writer experiment, temporary-prefix install
-  contract) and installed a dev build to the local prefix for
-  Fred's try. See ROADMAP.md and plans/P01-foundation.md.
+  Version 0.1.0 on dev. PH01 is complete and accepted (VERSION
+  bumped in W5). PH02 is in progress (W5): the viewer shows one
+  page at a time fitted live to the window (fit-page/fit-width),
+  with Prev/Next, Home/End, zoom steps, and wheel/arrow
+  scrolling inside a zoomed page. Worker jobs carry page, scale
+  and a generation and reopen the document per render; view
+  changes while busy are latest-wins with one queued slot, and
+  stale results are discarded. The playpen writer experiment is
+  unchanged and still passes. A dev build is installed to the
+  local prefix. See ROADMAP.md and plans/P02-viewport.md.
 
 NEXT
 
-  1. Fred tries the graphical build (WAITING FOR FRED). On his
-     acceptance, bump VERSION to 0.1.0 and update the P01 plan
-     and ROADMAP status together in that slice.
-  2. After acceptance, start PH02 (plans/P02-viewport.md):
-     live window fitting, scrolling, zoom and page cache.
+  1. Fred tries the PH02 increment (WAITING FOR FRED). Judge
+     especially: refit sharpness on resize, page-turn feel
+     (reopen per job), zoom/scroll behaviour.
+  2. Next PH02 slices: continuous scrolling across pages, then
+     the bounded byte-accounted page cache (which also removes
+     reopen-per-job); rotation and tiling after. The 1,000-page
+     and fractional-scale acceptance checks close PH02.
 
 WAITING FOR FRED
 
-  Interactive acceptance of 0.1.0: try the graphical build.
-  Run tam-taos on tests/fixtures/plain.pdf (renders page 1,
-  fitted into a fixed 1000x680 box; first page only and no
-  scrolling or zoom yet are expected PH01 limits, PH02 work),
-  on a missing path and a corrupt file (handled without
-  crashing), and on tests/fixtures/password.pdf (prompts;
-  cancel and a wrong password re-prompt, the fixture password
-  in tests/test_document.c opens it). Close the window.
-  Undo for the local install is make uninstall in this repo.
+  Try the graphical build: tam-taos on
+  tests/fixtures/multi.pdf (3 pages, mixed sizes). Resize the
+  window (page refits sharply), step pages with Prev/Next and
+  PageUp/PageDown, zoom with Zoom +/- or +/-, scroll a zoomed
+  page with the wheel, fit again with Fit page or 0. Password
+  and error paths from PH01 still apply (password.pdf password
+  in tests/test_document.c). Undo: make uninstall in this repo.
 
 WATCH OUT
 
-  The dependency list is fixed (arch/dependencies.md, with tested
-  versions). The C17 writer is ours; qpdf is a reference. The
-  playpen experiment is evidence, not the writer: it scans
-  objects instead of following the xref, needs direct /Length,
-  and rejects predictors, xref/object streams and encryption
-  (limits in plans/P01-foundation.md, refinements in P04/P05).
-  Existing text/image edits must preserve layout where supported.
-  Never save an ambiguous edit or replace an original until the
-  new PDF is validated. Keep stage decisions separate. Tests
-  that bind Wayland sockets (the headless check) must run
-  outside the agent sandbox.
+  The dependency list is fixed (arch/dependencies.md). The top
+  box in src/viewer.c must keep atom_expand(box, 1, 1): without
+  it the box and canvas stay at natural height and the canvas
+  collapses to its 320x200 floor (a canvas measure is zero in
+  tam-atom). Live fit re-renders at the new scale; do not
+  blit-scale cached pixels instead. Results are generation-
+  checked in take_result; keep new view requests going through
+  schedule_view so latest-wins and stale-discard hold. The
+  playpen experiment is evidence, not the writer (limits in
+  plans/P01-foundation.md). Tests that bind Wayland sockets
+  (the headless check) must run outside the agent sandbox.
