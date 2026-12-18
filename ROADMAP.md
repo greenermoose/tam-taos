@@ -7,12 +7,15 @@ A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
   (window, Poppler/Cairo rendering, build contract) and the writer
   experiment are built, tested and accepted. PH02 in progress toward
   0.2.0: 0.1.1 landed live fitting, navigation and zoom.
-- **Versioning:** A phase acceptance bumps the minor version (0.1.0,
-  0.2.0, ...). Between minors, each interim milestone that lands
-  bumps the patch version by one (0.1.1, 0.1.2, ...), so every
-  landed slice has a distinct version; the next minor acceptance
-  resets the patch to 0. Component versions are independent of
-  Tamlinux. Add minor milestones when substantial work warrants them.
+- **Versioning:** A phase acceptance bumps the minor version
+  (0.1.0, 0.2.0, ...). Between minors, each interim milestone
+  that lands bumps the patch version by one, so every landed
+  slice has a distinct version; the next minor acceptance resets
+  the patch to 0. The same procedure applies in every series:
+  0.1.1, 0.1.2, ... toward 0.2.0, then 0.2.1, 0.2.2, ... toward
+  0.3.0, and so on for all later phases. Component versions are
+  independent of Tamlinux. Add minor milestones when substantial
+  work warrants them.
 
 ## Phase summary
 
@@ -41,6 +44,8 @@ A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 - 2026-12-18, Fred directed interim versions between minors: each
   landed milestone between 0.1.0 and 0.2.0 gets its own patch
   version (0.1.1, 0.1.2, ...); 0.2.0 remains the PH02 acceptance.
+  The same bumping applies in every series (0.2.1, 0.2.2, ...
+  toward 0.3.0, and so on).
 - 2026-12-18, Fred agreed that 1.0 replaces individual text runs and
   images where layout can be preserved, with clear limits for unsupported
   files. Paragraph reflow, OCR, font substitution, scanned-text editing,

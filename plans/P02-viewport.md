@@ -21,6 +21,8 @@ Make normal long-document reading responsive.
 - 2026-12-18 (W6): interim patch versions between minors. Each
   landed PH02 milestone bumps the patch (0.1.1 for W5, then
   0.1.2, ...); PH02 acceptance bumps to 0.2.0.
+- 2026-12-18 (W7): the same procedure applies in every later
+  series (0.2.1, 0.2.2, ... toward 0.3.0, and so on).
 
 - 2026-12-18 (W5): one page at a time first; continuous scrolling,
   the byte-accounted cache, view rotation and tiling follow in later
