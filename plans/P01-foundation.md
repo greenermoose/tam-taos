@@ -1,7 +1,7 @@
 # P01 — Native reader foundation
 
-- **Status:** In progress (0.0.0; viewer foundation and writer
-  experiment landed 2026-12-18, Fred's acceptance next)
+- **Status:** Complete (0.1.0; viewer foundation and writer
+  experiment landed 2026-12-18, Fred accepted the graphical build)
 - **Phase:** PH01
 
 ## Goal
@@ -17,6 +17,9 @@ Open and render a PDF on tam-pane; prove the writer approach early.
 - Try a separate playpen experiment on original small PDFs: parse one text operator and one image placement, serialize a controlled modification using C17 and reopen with Poppler. Demonstrate the approach on a simple uncompressed PDF and a Flate stream through GIO. Record limitations and refine P04/P05 before building the full writer.
 
 ## Decided during the phase
+
+- 2026-12-18: Fred accepted the graphical build; VERSION becomes
+  0.1.0 and PH01 is complete. PH02 starts with W5.
 
 - 2026-12-18: the first page is fitted into a fixed 1000x680 box and
   centred in a canvas of that size; fitting to the live window size

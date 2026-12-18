@@ -2,10 +2,11 @@
 
 A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 
-- **Current version:** 0.0.0 (`dev`)
-- **Progress:** Repository foundation complete. PH01 in progress: the
-  native reader foundation (window, Poppler/Cairo rendering, build
-  contract) is built and tested; the writer experiment is next.
+- **Current version:** 0.1.0 (`dev`)
+- **Progress:** PH01 complete: the native reader foundation (window,
+  Poppler/Cairo rendering, build contract) and the writer experiment
+  are built, tested and accepted. PH02 in progress: live fitting,
+  navigation and zoom first.
 - **Versioning:** Minor versions introduce new capabilities and patch
   versions fix defects. Component versions are independent of Tamlinux.
   Add minor milestones when substantial work warrants them.
@@ -14,8 +15,8 @@ A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 
 | Phase | Versions | Goal | Plan | Status |
 |---|---|---|---|---|
-| PH01 | 0.1.0 | Native reader foundation | [P01-foundation.md](plans/P01-foundation.md) | In progress |
-| PH02 | 0.2.0 | Reading and navigation | [P02-viewport.md](plans/P02-viewport.md) | Planned |
+| PH01 | 0.1.0 | Native reader foundation | [P01-foundation.md](plans/P01-foundation.md) | Complete |
+| PH02 | 0.2.0 | Reading and navigation | [P02-viewport.md](plans/P02-viewport.md) | In progress |
 | PH03 | 0.3.0 | Find, selection and document navigation | [P03-discovery.md](plans/P03-discovery.md) | Planned |
 | PH04 | 0.4.0 | C17 PDF object reader | [P04-object-reader.md](plans/P04-object-reader.md) | Planned |
 | PH05 | 0.5.0 | Native PDF writer | [P05-writer.md](plans/P05-writer.md) | Planned |
@@ -45,13 +46,13 @@ A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 
 | Version | Milestone | Status |
 |---|---|---|
-| 0.1.0 | Open and render a PDF on tam-pane; prove the writer approach early. | In progress |
+| 0.1.0 | Open and render a PDF on tam-pane; prove the writer approach early. | Complete |
 
 ### Phase PH02: Reading and navigation (0.2.0) — [P02-viewport.md](plans/P02-viewport.md)
 
 | Version | Milestone | Status |
 |---|---|---|
-| 0.2.0 | Make normal long-document reading responsive. | Planned |
+| 0.2.0 | Make normal long-document reading responsive. | In progress |
 
 ### Phase PH03: Find, selection and document navigation (0.3.0) — [P03-discovery.md](plans/P03-discovery.md)
 

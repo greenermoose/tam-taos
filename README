@@ -10,11 +10,11 @@ Follows the tam-idol 1.8.1 standard.
 
 STATUS
 
-  Version 0.0.0. The first code slice of 0.1.0 is built: tam-taos
-  opens a local PDF on tam-pane and renders its first page through
-  Poppler and Cairo on a tam-atom canvas, with a password prompt for
-  encrypted files. The native writer experiment is next. ROADMAP.md
-  gives the path to 1.0.0.
+  Version 0.1.0. tam-taos opens a local PDF on tam-pane and renders
+  it through Poppler and Cairo on a canvas, with a password prompt
+  for encrypted files. PH02 (0.2.0) is in progress: live window
+  fitting, page navigation and zoom. ROADMAP.md gives the path to
+  1.0.0.
 
 GOAL
 
@@ -38,10 +38,12 @@ BUILDING AND USING
     make uninstall, make clean
 
   Run tam-taos [FILE.pdf] for the viewer window: type a path (or pass
-  one), add its password if it has one, and click Open. The first
-  page is shown fitted to the canvas. --version prints the version;
-  --screenshot OUT.ppm [FILE.pdf] draws the window offscreen into a
-  PPM file, which is how the headless check exercises rendering.
+  one), add its password if it has one, and click Open. Pages are
+  fitted to the live window (Fit page/Fit width), with Prev/Next,
+  zoom and wheel scrolling (see keys/keybindings.md). --version
+  prints the version; --screenshot OUT.ppm [--page N] [FILE.pdf]
+  draws the window offscreen into a PPM file, which is how the
+  headless check exercises rendering.
 
 LICENSE
 
