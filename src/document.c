@@ -3,6 +3,7 @@
  * Poppler handles stay in this module; callers see only taos_image. */
 #define _GNU_SOURCE 1
 #include <errno.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -165,18 +166,26 @@ bool taos_document_page_sizes(const taos_document *doc,
 	return true;
 }
 
-/* Bound a render: a page scaled past this is truncated rather than
- * allocating without limit on a hostile page size. */
+/* Bound a render: a page (or tile) scaled past this is refused
+ * rather than allocating without limit on a hostile page size. */
 #define TAOS_MAX_RENDER_PIXELS (64u * 1024u * 1024u)
 
-bool taos_document_render(const taos_document *doc, int page, double scale,
-	int rotation, struct taos_image *img, char *err, size_t errsz)
+/* Shared core: render the displayed-space rectangle (tx, ty, tw,
+ * th), or the whole displayed page when whole is true. A whole
+ * render is bounded by TAOS_MAX_RENDER_PIXELS; a tile is bounded
+ * itself but the page behind it is not, which is what lets
+ * oversized pages render tile by tile. Either way the tile/page
+ * rectangle must lie inside the displayed page. */
+static bool render_region(const taos_document *doc, int page,
+	double scale, int rotation, bool whole, int tx, int ty, int tw,
+	int th, struct taos_image *img, char *err, size_t errsz)
 {
 	if (img != NULL)
 		memset(img, 0, sizeof(*img));
 	int rot = ((rotation % 360) + 360) % 360;
 	if (img == NULL || !(scale > 0) || !isfinite(scale) ||
-		rot % 90 != 0) {
+		rot % 90 != 0 ||
+		(!whole && (tx < 0 || ty < 0 || tw < 1 || th < 1))) {
 		set_err(err, errsz, "invalid render request");
 		return false;
 	}
@@ -192,21 +201,37 @@ bool taos_document_render(const taos_document *doc, int page, double scale,
 		set_err(err, errsz, "page has no size");
 		return false;
 	}
-	/* The unturned device size, then the output size after the
-	 * view turn: 90/270 swap width and height (the pixel count
-	 * the bound checks is the same either way). */
+	/* The unturned device size, then the displayed size after
+	 * the view turn: 90/270 swap width and height. */
 	double udw = ceil(pw * scale), udh = ceil(ph * scale);
 	bool swapped = rot == 90 || rot == 270;
 	double dw = swapped ? udh : udw, dh = swapped ? udw : udh;
-	if (dw < 1 || dh < 1 || dw > TAOS_MAX_RENDER_PIXELS ||
-		dh > TAOS_MAX_RENDER_PIXELS ||
-		dw * dh > (double)TAOS_MAX_RENDER_PIXELS) {
+	if (dw < 1 || dh < 1 || dw > INT_MAX || dh > INT_MAX ||
+		udw > INT_MAX || udh > INT_MAX) {
 		g_object_unref(p);
 		set_err(err, errsz, "page render is too large");
 		return false;
 	}
-	int w = (int)dw, h = (int)dh;
+	int w = whole ? (int)dw : tw, h = whole ? (int)dh : th;
 	int uw = (int)udw, uh = (int)udh;
+	if (whole) {
+		if (dw > TAOS_MAX_RENDER_PIXELS ||
+			dh > TAOS_MAX_RENDER_PIXELS ||
+			dw * dh > (double)TAOS_MAX_RENDER_PIXELS) {
+			g_object_unref(p);
+			set_err(err, errsz, "page render is too large");
+			return false;
+		}
+	} else {
+		if ((double)tw * (double)th >
+				(double)TAOS_MAX_RENDER_PIXELS ||
+			(long long)tx + tw > (long long)dw ||
+			(long long)ty + th > (long long)dh) {
+			g_object_unref(p);
+			set_err(err, errsz, "tile is outside the page");
+			return false;
+		}
+	}
 	cairo_surface_t *surface =
 		cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
 	if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
@@ -218,14 +243,24 @@ bool taos_document_render(const taos_document *doc, int page, double scale,
 	cairo_t *cr = cairo_create(surface);
 	cairo_set_source_rgb(cr, 1, 1, 1);
 	cairo_paint(cr);
+	if (!whole) {
+		/* Clip to the tile surface in device space (the
+		 * clip is snapshotted now, before later transforms),
+		 * then shift the displayed page so the tile lands
+		 * at the surface origin. */
+		cairo_rectangle(cr, 0, 0, tw, th);
+		cairo_clip(cr);
+		cairo_translate(cr, -(double)tx, -(double)ty);
+	}
 	/* Turn the page clockwise by the view rotation in device
 	 * space (Cairo's y grows downward, so a positive angle is
 	 * clockwise), then scale points to device pixels. Poppler
 	 * draws the page as displayed (its own /Rotate applied)
-	 * into this transform. */
+	 * into this transform. The turn geometry is the full
+	 * displayed page (dw, dh), not the tile surface. */
 	switch (rot) {
 	case 90:
-		cairo_translate(cr, w, 0);
+		cairo_translate(cr, dw, 0);
 		cairo_rotate(cr, M_PI_2);
 		break;
 	case 180:
@@ -233,7 +268,7 @@ bool taos_document_render(const taos_document *doc, int page, double scale,
 		cairo_rotate(cr, M_PI);
 		break;
 	case 270:
-		cairo_translate(cr, 0, h);
+		cairo_translate(cr, 0, dh);
 		cairo_rotate(cr, -M_PI_2);
 		break;
 	default:
@@ -265,6 +300,21 @@ bool taos_document_render(const taos_document *doc, int page, double scale,
 	img->h = h;
 	img->stride = w;
 	return true;
+}
+
+bool taos_document_render(const taos_document *doc, int page, double scale,
+	int rotation, struct taos_image *img, char *err, size_t errsz)
+{
+	return render_region(doc, page, scale, rotation, true, 0, 0, 0, 0,
+		img, err, errsz);
+}
+
+bool taos_document_render_tile(const taos_document *doc, int page,
+	double scale, int rotation, int x, int y, int w, int h,
+	struct taos_image *img, char *err, size_t errsz)
+{
+	return render_region(doc, page, scale, rotation, false, x, y, w,
+		h, img, err, errsz);
 }
 
 char *taos_document_page_text(const taos_document *doc, int page)

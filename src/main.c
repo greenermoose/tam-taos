@@ -22,6 +22,7 @@
  */
 #define _GNU_SOURCE 1
 #include <fcntl.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,6 +55,8 @@ struct job {
 	char *password; /* open jobs only; dropped after the open attempt */
 	bool open_new;  /* close the worker's document and open this file */
 	int page;       /* 0-based */
+	int tile_x, tile_y; /* displayed-space tile origin, if tile */
+	bool tile;      /* render one tile, not the whole page */
 	double scale;   /* <= 0: worker fits to the nominal box */
 	int rotation;   /* view rotation, degrees clockwise */
 	bool want_sizes; /* attach the all-pages size table to the result */
@@ -69,6 +72,9 @@ struct result {
 	struct taos_image image;
 	int pages;
 	int page;
+	int tile_x, tile_y; /* displayed-space tile origin, if tile */
+	int page_dw, page_dh; /* displayed page size in device px */
+	bool tile;
 	double scale;
 	int rotation;
 	double page_w_pt, page_h_pt;
@@ -171,6 +177,9 @@ static struct result *run_job(struct job *job, taos_document **doc_io,
 	if (res == NULL)
 		return NULL;
 	res->page = job->page;
+	res->tile = job->tile;
+	res->tile_x = job->tile_x;
+	res->tile_y = job->tile_y;
 	res->rotation = job->rotation;
 	res->generation = job->generation;
 	res->revision = job->revision;
@@ -228,11 +237,41 @@ static struct result *run_job(struct job *job, taos_document **doc_io,
 				? job->scale
 				: nominal_fit_scale(fit_w, fit_h);
 			res->scale = scale;
-			if (!taos_document_render(doc, page, scale,
-				    job->rotation, &res->image, err,
-				    sizeof(err))) {
+			bool rendered;
+			if (job->tile) {
+				/* Displayed device size at this scale
+				 * and rotation; the tile is clipped
+				 * to the page edge. */
+				double udw = ceil(res->page_w_pt * scale);
+				double udh = ceil(res->page_h_pt * scale);
+				bool swapped = job->rotation == 90 ||
+					job->rotation == 270;
+				res->page_dw = (int)(swapped ? udh : udw);
+				res->page_dh = (int)(swapped ? udw : udh);
+				int tw = res->page_dw - job->tile_x;
+				int th = res->page_dh - job->tile_y;
+				if (tw > TAOS_TILE_PX)
+					tw = TAOS_TILE_PX;
+				if (th > TAOS_TILE_PX)
+					th = TAOS_TILE_PX;
+				rendered = tw >= 1 && th >= 1 &&
+					taos_document_render_tile(doc, page,
+						scale, job->rotation,
+						job->tile_x, job->tile_y, tw,
+						th, &res->image, err,
+						sizeof(err));
+			} else {
+				rendered = taos_document_render(doc, page,
+					scale, job->rotation, &res->image,
+					err, sizeof(err));
+				res->page_dw = res->image.w;
+				res->page_dh = res->image.h;
+			}
+			if (!rendered) {
 				res->status = TAOS_OPEN_ERROR;
-				snprintf(res->err, sizeof(res->err), "%s", err);
+				snprintf(res->err, sizeof(res->err), "%s",
+					err[0] != '\0' ? err
+						: "tile is outside the page");
 			}
 		}
 	}
@@ -290,18 +329,19 @@ static void *worker_main(void *arg)
 
 static void on_worker_done(int fd, unsigned events, void *data);
 
-/* Queue renders of pages[0..n) at scale, visible pages first (the
- * caller orders them). An open batch carries the path/password;
- * render batches carry neither and run against the worker's open
- * document. A newer batch replaces any queued batch; a running
- * job is left to finish and its result is discarded by generation
- * and revision in take_result. All jobs in one batch share one
- * generation. Runs on the UI thread. */
+/* Queue renders of tiles[0..n) at scale, visible tiles first
+ * (the caller orders them). Batches are either tile jobs (the
+ * worker renders that tile of the page) or, for the open batch,
+ * one whole-page job that also carries the path/password and
+ * the size table. A newer batch replaces any queued batch; a
+ * running job is left to finish and its result is discarded by
+ * generation and revision in take_result. All jobs in one batch
+ * share one generation. Runs on the UI thread. */
 static void schedule_batch(const char *path, const char *password,
-	const int *pages, int n, double scale, int rotation,
-	bool want_sizes, bool open_new)
+	const struct taos_tile *tiles, int n, double scale, int rotation,
+	bool want_sizes, bool open_new, bool tile_jobs)
 {
-	if (pages == NULL || n <= 0)
+	if (tiles == NULL || n <= 0)
 		return;
 	if (open_new && (path == NULL || path[0] == '\0'))
 		return;
@@ -325,7 +365,10 @@ static void schedule_batch(const char *path, const char *password,
 			}
 		}
 		job->open_new = open_new;
-		job->page = pages[i];
+		job->page = tiles[i].page;
+		job->tile = tile_jobs;
+		job->tile_x = tiles[i].tx;
+		job->tile_y = tiles[i].ty;
 		job->scale = scale;
 		job->rotation = rotation;
 		job->want_sizes = want_sizes;
@@ -337,30 +380,32 @@ static void schedule_batch(const char *path, const char *password,
 	pthread_mutex_unlock(&app.lock);
 }
 
-/* The viewer's on_view callback: render the wanted pages for the
- * committed document, skipping pages already retained at this
- * scale. Runs on the UI thread. */
+/* The viewer's on_view callback: render the wanted tiles for
+ * the committed document, skipping tiles already retained at
+ * this scale. Runs on the UI thread. */
 static void request_view(void *data)
 {
 	(void)data;
 	if (app.doc_path == NULL)
 		return;
-	int n = taos_viewer_wanted_pages(&app.viewer, NULL, 0, NULL);
+	int n = taos_viewer_wanted_tiles(&app.viewer, NULL, 0, NULL);
 	if (n <= 0)
 		return;
-	int *pages = malloc((size_t)n * sizeof(int));
-	if (pages == NULL)
+	struct taos_tile *tiles = malloc((size_t)n * sizeof(*tiles));
+	if (tiles == NULL)
 		return;
 	double scale = 0;
-	n = taos_viewer_wanted_pages(&app.viewer, pages, n, &scale);
+	n = taos_viewer_wanted_tiles(&app.viewer, tiles, n, &scale);
 	int kept = 0;
 	for (int i = 0; i < n; i++)
-		if (!taos_viewer_has_page(&app.viewer, pages[i], scale))
-			pages[kept++] = pages[i];
+		if (!taos_viewer_has_tile(&app.viewer, tiles[i].page,
+			    scale, tiles[i].tx, tiles[i].ty))
+			tiles[kept++] = tiles[i];
 	if (kept > 0)
-		schedule_batch(NULL, NULL, pages, kept, scale,
-			taos_viewer_rotation(&app.viewer), false, false);
-	free(pages);
+		schedule_batch(NULL, NULL, tiles, kept, scale,
+			taos_viewer_rotation(&app.viewer), false, false,
+			true);
+	free(tiles);
 }
 
 static void start_open(void)
@@ -382,9 +427,9 @@ static void start_open(void)
 	 * desired scale is 0 here and the worker fits nominally and
 	 * returns the all-pages size table; the result handler then
 	 * re-requests the wanted pages at the live scale. */
-	int first_page = 0;
+	struct taos_tile first_page = { 0, 0, 0 };
 	schedule_batch(path, pw, &first_page, 1, 0,
-		taos_viewer_rotation(&app.viewer), true, true);
+		taos_viewer_rotation(&app.viewer), true, true, false);
 }
 
 static void on_open_clicked(atom_widget *w, void *data)
@@ -418,8 +463,13 @@ static void take_result(void)
 		if (res->page_ws != NULL && res->page_hs != NULL)
 			taos_viewer_set_page_sizes(&app.viewer, res->pages,
 				res->page_ws, res->page_hs);
-		taos_viewer_set_image(&app.viewer, &res->image, res->page,
-			res->scale);
+		if (res->tile)
+			taos_viewer_set_tile(&app.viewer, &res->image,
+				res->page, res->scale, res->tile_x,
+				res->tile_y, res->page_dw, res->page_dh);
+		else
+			taos_viewer_set_image(&app.viewer, &res->image,
+				res->page, res->scale);
 		snprintf(status, sizeof(status),
 			"%s — page %d of %d (%.0f × %.0f pt, %d%%)",
 			app.doc_path != NULL ? app.doc_path : "PDF",

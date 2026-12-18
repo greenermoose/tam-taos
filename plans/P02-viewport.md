@@ -3,7 +3,8 @@
 - **Status:** In progress (target 0.2.0; 0.1.1 = W5 live fit-page/
   fit-width, single-page navigation and zoom; 0.1.2 = W8 continuous
   scrolling across pages; 0.1.3 = W10 byte-accounted page cache;
-  0.1.4 = W11 view rotation; 0.1.5 = W12 canvas focus on open)
+  0.1.4 = W11 view rotation; 0.1.5 = W12 canvas focus on open;
+  0.1.6 = W13 tiling oversized pages)
 - **Phase:** PH02
 
 ## Goal
@@ -89,6 +90,22 @@ Make normal long-document reading responsive.
   work at once; the password prompt still takes focus when a
   file is encrypted, and Shift-Tab from the path entry also
   reaches the canvas. Tiling follows next.
+
+- 2026-12-18 (W13): tiling oversized pages landed as 0.1.6.
+  Pages render and cache in 1024px displayed-space tiles
+  (`taos_document_render_tile` clips and translates in the
+  document layer; the viewer cache key gains the tile origin and
+  the displayed page size, and eviction protects wanted tiles).
+  Worker jobs carry one tile; the wanted set is visible tiles,
+  then the neighbours' nearest bands, and notification
+  coalescing now includes scroll and viewport size so moving
+  inside a page requests its new tiles. Whole-page renders keep
+  the 64 MP bound (the screenshot path depends on it); a tile is
+  bounded itself. Tiled assembly is pixel-identical to the whole
+  render at all rotations and fractional scales in tests. Fred
+  confirmed view rotation works on 0.1.5 (no retry needed). The
+  1,000-page and fractional-scale acceptance checks still close
+  PH02 at 0.2.0.
 
 ## Acceptance
 

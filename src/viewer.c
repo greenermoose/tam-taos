@@ -12,8 +12,9 @@
 
 #include "viewer.h"
 
-/* Zoom limits in device pixels per point (1.0 = 72 dpi). Document
- * rendering additionally refuses images over 64 megapixels. */
+/* Zoom limits in device pixels per point (1.0 = 72 dpi). Whole
+ * document renders refuse images over 64 megapixels; oversized
+ * pages render in bounded tiles instead (0.1.6). */
 #define TAOS_MIN_SCALE 0.05
 #define TAOS_MAX_SCALE 16.0
 #define TAOS_ZOOM_FACTOR 1.25
@@ -195,22 +196,38 @@ static void touch_slot(const struct taos_viewer *v, struct taos_slot *s)
 	s->last_used = ++m->cache_tick;
 }
 
-/* Cache lookup by the full key: revision, page, scale, rotation.
- * A hit counts as use for LRU eviction. */
-static struct taos_slot *find_slot(const struct taos_viewer *v, int page,
-	double scale)
+/* Cache lookup by the full key: revision, page, scale, rotation,
+ * tile origin. A hit counts as use for LRU eviction. */
+static struct taos_slot *find_tile_slot(const struct taos_viewer *v,
+	int page, double scale, int tx, int ty)
 {
 	for (int i = 0; i < v->cache_n; i++) {
 		struct taos_slot *s = &v->cache[i];
 		if (s->page == page && s->image.px != NULL &&
 			s->revision == v->revision &&
 			s->rotation == v->rotation &&
+			s->tx == tx && s->ty == ty &&
 			!scale_differs(s->scale, scale)) {
 			touch_slot(v, s);
 			return s;
 		}
 	}
 	return NULL;
+}
+
+/* The whole-page entry, if any: the tile at (0, 0) holding the
+ * entire displayed page (page_w/page_h are the image's own size
+ * for entries published whole). A partial tile at (0, 0) of a
+ * larger page does not count as the page. */
+static struct taos_slot *find_slot(const struct taos_viewer *v, int page,
+	double scale)
+{
+	struct taos_slot *s = find_tile_slot(v, page, scale, 0, 0);
+	if (s == NULL)
+		return NULL;
+	if (s->image.w != s->page_w || s->image.h != s->page_h)
+		return NULL;
+	return s;
 }
 
 static void clear_cache(struct taos_viewer *v)
@@ -227,11 +244,35 @@ static void bump_revision(struct taos_viewer *v)
 		v->revision = 1;
 }
 
-/* Is page in the wanted set (visible, then neighbours) at the
- * desired scale? Wanted entries are evicted only as a last resort. */
-static bool page_is_wanted(const struct taos_viewer *v, int page)
+/* Horizontal page-coordinate range the viewport shows of a
+ * page pw wide: the whole page when it fits, else the clamped
+ * scroll window. */
+static void visible_x_range(const struct taos_viewer *v, int pw,
+	int *x0, int *x1)
 {
-	if (v->pages <= 0)
+	if (v->view_w <= 0 || pw <= v->view_w) {
+		*x0 = 0;
+		*x1 = pw;
+		return;
+	}
+	int sx = v->scroll_x;
+	if (sx < 0)
+		sx = 0;
+	if (sx > pw - v->view_w)
+		sx = pw - v->view_w;
+	*x0 = sx;
+	*x1 = sx + v->view_w;
+}
+
+/* Is this tile in the wanted set at the desired scale: its page
+ * is visible (tile intersects the viewport) or a neighbour (tile
+ * in the band nearest the viewport). Wanted entries are evicted
+ * only as a last resort. Before the first draw records a
+ * viewport, page granularity alone decides. */
+static bool tile_is_wanted(const struct taos_viewer *v,
+	const struct taos_slot *s)
+{
+	if (v->pages <= 0 || s->page < 0 || s->page >= v->pages)
 		return false;
 	double scale = taos_viewer_desired_scale(v);
 	if (!(scale > 0))
@@ -240,7 +281,33 @@ static bool page_is_wanted(const struct taos_viewer *v, int page)
 	visible_range(v, scale, &first, &last);
 	if (first < 0)
 		return false;
-	return page >= first - 1 && page <= last + 1;
+	bool visible = s->page >= first && s->page <= last;
+	bool neighbour = s->page == first - 1 || s->page == last + 1;
+	if (!visible && !neighbour)
+		return false;
+	if (v->view_w <= 0 || v->view_h <= 0)
+		return true;
+	int pw = page_dev_w(v, s->page, scale);
+	int ph = page_dev_h(v, s->page, scale);
+	int vx0, vx1;
+	visible_x_range(v, pw, &vx0, &vx1);
+	int tw = s->image.w > 0 ? s->image.w : TAOS_TILE_PX;
+	int th = s->image.h > 0 ? s->image.h : TAOS_TILE_PX;
+	if (s->tx + tw <= vx0 || s->tx >= vx1)
+		return false;
+	int top = page_dev_top(v, s->page, scale);
+	int ty0, ty1; /* tile y-range in page coordinates */
+	if (visible) {
+		ty0 = v->scroll_y - top;
+		ty1 = ty0 + v->view_h;
+	} else if (s->page == last + 1) {
+		ty0 = 0;
+		ty1 = v->view_h;
+	} else {
+		ty0 = ph - v->view_h;
+		ty1 = ph;
+	}
+	return s->ty + th > ty0 && s->ty < ty1;
 }
 
 static void cache_remove(struct taos_viewer *v, int idx)
@@ -253,11 +320,13 @@ static void cache_remove(struct taos_viewer *v, int idx)
 	v->cache_n--;
 }
 
-/* Evict until within budget. The just-installed entry (page at
- * scale) is never the victim while another entry exists, so one
- * oversized image ends up retained alone. Unwanted entries go
- * before wanted ones; within a class the LRU entry goes first. */
-static void enforce_budget(struct taos_viewer *v, int page, double scale)
+/* Evict until within budget. The just-installed entry (page,
+ * scale, tile) is never the victim while another entry exists,
+ * so one oversized image ends up retained alone. Unwanted
+ * entries go before wanted ones; within a class the LRU entry
+ * goes first. */
+static void enforce_budget(struct taos_viewer *v, int page, double scale,
+	int tx, int ty)
 {
 	while (v->cache_bytes > v->cache_budget && v->cache_n > 1) {
 		int victim = -1;
@@ -265,10 +334,11 @@ static void enforce_budget(struct taos_viewer *v, int page, double scale)
 		for (int pass = 0; pass < 2 && victim < 0; pass++) {
 			for (int i = 0; i < v->cache_n; i++) {
 				struct taos_slot *s = &v->cache[i];
-				if (s->page == page &&
+				if (s->page == page && s->tx == tx &&
+					s->ty == ty &&
 					!scale_differs(s->scale, scale))
 					continue;
-				if (pass == 0 && page_is_wanted(v, s->page))
+				if (pass == 0 && tile_is_wanted(v, s))
 					continue;
 				if (victim < 0 || s->last_used < oldest) {
 					victim = i;
@@ -324,6 +394,10 @@ static void notify_view(struct taos_viewer *v)
 	if (v->notified_valid && v->notified_first == first &&
 		v->notified_last == last &&
 		v->notified_rotation == v->rotation &&
+		v->notified_scroll_x == v->scroll_x &&
+		v->notified_scroll_y == v->scroll_y &&
+		v->notified_view_w == v->view_w &&
+		v->notified_view_h == v->view_h &&
 		!scale_differs(s, v->notified_scale))
 		return;
 	v->notified_valid = true;
@@ -331,6 +405,10 @@ static void notify_view(struct taos_viewer *v)
 	v->notified_last = last;
 	v->notified_scale = s;
 	v->notified_rotation = v->rotation;
+	v->notified_scroll_x = v->scroll_x;
+	v->notified_scroll_y = v->scroll_y;
+	v->notified_view_w = v->view_w;
+	v->notified_view_h = v->view_h;
 	sync_labels(v);
 	if (v->on_view != NULL)
 		v->on_view(v->view_data);
@@ -438,18 +516,61 @@ static void draw_canvas(atom_widget *canvas, struct atom_surface *s,
 		int cy1 = py + ph < vy1 ? py + ph : vy1;
 		if (cx1 <= cx0 || cy1 <= cy0)
 			continue;
-		struct taos_slot *slot = find_slot(v, i, scale);
-		if (slot == NULL) {
-			/* Pending page: blank rectangle, never stale. */
-			struct atom_rect r = { cx0, cy0, cx1 - cx0,
-				cy1 - cy0 };
-			atom_draw_fill(s, r, TAOS_PENDING_RGB);
+		struct taos_slot *whole = find_slot(v, i, scale);
+		struct taos_slot *t00 = find_tile_slot(v, i, scale, 0, 0);
+		/* Worker tiles carry the displayed page size; a
+		 * whole entry of exactly pw by ph draws as before.
+		 * Anything else with a (0,0) tile from the worker
+		 * draws tile by tile. A whole entry not from the
+		 * worker (the screenshot path, test fixtures) keeps
+		 * the centred legacy placement. */
+		bool worker_tiles = t00 != NULL && t00->page_w == pw &&
+			t00->page_h == ph &&
+			!(whole != NULL && whole->image.w == pw &&
+				whole->image.h == ph);
+		if (!worker_tiles && whole != NULL) {
+			const struct taos_image *img = &whole->image;
+			int ix = px + (pw - img->w) / 2;
+			int iy = py + (ph - img->h) / 2;
+			blit_image(s, img, ix, iy, cx0, cy0, cx1, cy1);
 			continue;
 		}
-		const struct taos_image *img = &slot->image;
-		int ix = px + (pw - img->w) / 2;
-		int iy = py + (ph - img->h) / 2;
-		blit_image(s, img, ix, iy, cx0, cy0, cx1, cy1);
+		for (int ty = (cy0 - py) / TAOS_TILE_PX * TAOS_TILE_PX;
+			ty < cy1 - py; ty += TAOS_TILE_PX) {
+			int th = ph - ty < TAOS_TILE_PX ? ph - ty
+							: TAOS_TILE_PX;
+			int tile_y0 = py + ty > cy0 ? py + ty : cy0;
+			int tile_y1 = py + ty + th < cy1
+				? py + ty + th
+				: cy1;
+			for (int tx = (cx0 - px) / TAOS_TILE_PX *
+					TAOS_TILE_PX;
+				tx < cx1 - px; tx += TAOS_TILE_PX) {
+				int tw = pw - tx < TAOS_TILE_PX
+					? pw - tx
+					: TAOS_TILE_PX;
+				int tile_x0 = px + tx > cx0
+					? px + tx
+					: cx0;
+				int tile_x1 = px + tx + tw < cx1
+					? px + tx + tw
+					: cx1;
+				struct taos_slot *slot = find_tile_slot(
+					v, i, scale, tx, ty);
+				if (slot == NULL) {
+					/* Pending tile: blank, never stale. */
+					struct atom_rect r = { tile_x0,
+						tile_y0, tile_x1 - tile_x0,
+						tile_y1 - tile_y0 };
+					atom_draw_fill(s, r,
+						TAOS_PENDING_RGB);
+					continue;
+				}
+				blit_image(s, &slot->image, px + tx,
+					py + ty, tile_x0, tile_y0, tile_x1,
+					tile_y1);
+			}
+		}
 	}
 }
 
@@ -589,8 +710,8 @@ void taos_viewer_free(struct taos_viewer *v)
 	memset(v, 0, sizeof(*v));
 }
 
-void taos_viewer_set_image(struct taos_viewer *v, struct taos_image *img,
-	int page, double scale)
+static void set_tile_internal(struct taos_viewer *v, struct taos_image *img,
+	int page, double scale, int tx, int ty, int page_w, int page_h)
 {
 	if (v == NULL || img == NULL)
 		return;
@@ -599,13 +720,15 @@ void taos_viewer_set_image(struct taos_viewer *v, struct taos_image *img,
 		return;
 	}
 	size_t bytes = image_bytes(img);
-	struct taos_slot *slot = find_slot(v, page, scale);
+	struct taos_slot *slot = find_tile_slot(v, page, scale, tx, ty);
 	if (slot != NULL) {
 		/* Same key: replace the pixels, keep the accounting. */
 		v->cache_bytes -= slot->bytes;
 		taos_image_free(&slot->image);
 		slot->image = *img;
 		memset(img, 0, sizeof(*img));
+		slot->page_w = page_w;
+		slot->page_h = page_h;
 		slot->bytes = bytes;
 		v->cache_bytes += bytes;
 	} else {
@@ -628,15 +751,42 @@ void taos_viewer_set_image(struct taos_viewer *v, struct taos_image *img,
 		slot->scale = scale;
 		slot->revision = v->revision;
 		slot->rotation = v->rotation;
+		slot->tx = tx;
+		slot->ty = ty;
+		slot->page_w = page_w;
+		slot->page_h = page_h;
 		slot->bytes = bytes;
 		v->cache_bytes += bytes;
 	}
 	touch_slot(v, slot);
 	if (v->cache_budget == 0)
 		v->cache_budget = TAOS_CACHE_MAX_BYTES;
-	enforce_budget(v, page, scale);
+	enforce_budget(v, page, scale, tx, ty);
 	sync_labels(v);
 	redraw(v);
+}
+
+void taos_viewer_set_image(struct taos_viewer *v, struct taos_image *img,
+	int page, double scale)
+{
+	/* A whole published image is the (0, 0) tile of a page
+	 * its own size. */
+	set_tile_internal(v, img, page, scale, 0, 0,
+		img != NULL ? img->w : 0, img != NULL ? img->h : 0);
+}
+
+void taos_viewer_set_tile(struct taos_viewer *v, struct taos_image *img,
+	int page, double scale, int tx, int ty, int page_w, int page_h)
+{
+	set_tile_internal(v, img, page, scale, tx, ty, page_w, page_h);
+}
+
+bool taos_viewer_has_tile(const struct taos_viewer *v, int page,
+	double scale, int tx, int ty)
+{
+	if (v == NULL)
+		return false;
+	return find_tile_slot(v, page, scale, tx, ty) != NULL;
 }
 
 unsigned taos_viewer_revision(const struct taos_viewer *v)
@@ -807,6 +957,91 @@ int taos_viewer_wanted_pages(const struct taos_viewer *v, int *out,
 			out[n++] = first - 1;
 		if (last < v->pages - 1 && n < max)
 			out[n++] = last + 1;
+	}
+	return count;
+}
+
+/* Emit tiles of one page whose origins fall in the page-space
+ * rect [x0, x1) by [y0, y1), row-major. */
+static void emit_tiles(int page, int pw,
+	int ph, int x0, int x1, int y0, int y1, struct taos_tile *out,
+	int max, int *count)
+{
+	if (x0 < 0)
+		x0 = 0;
+	if (y0 < 0)
+		y0 = 0;
+	if (x1 > pw)
+		x1 = pw;
+	if (y1 > ph)
+		y1 = ph;
+	for (int ty = y0 / TAOS_TILE_PX * TAOS_TILE_PX; ty < y1;
+		ty += TAOS_TILE_PX)
+		for (int tx = x0 / TAOS_TILE_PX * TAOS_TILE_PX; tx < x1;
+			tx += TAOS_TILE_PX) {
+			if (out != NULL && *count < max) {
+				out[*count].page = page;
+				out[*count].tx = tx;
+				out[*count].ty = ty;
+			}
+			(*count)++;
+		}
+}
+
+int taos_viewer_wanted_tiles(const struct taos_viewer *v,
+	struct taos_tile *out, int max, double *scale_out)
+{
+	double scale = v != NULL ? taos_viewer_desired_scale(v) : 0;
+	if (scale_out != NULL)
+		*scale_out = scale;
+	if (v == NULL || v->pages <= 0 || scale <= 0)
+		return 0;
+	int vw = v->view_w > 0 ? v->view_w : (int)TAOS_NOMINAL_W;
+	int vh = v->view_h > 0 ? v->view_h : (int)TAOS_NOMINAL_H;
+	int first, last;
+	visible_range(v, scale, &first, &last);
+	if (first < 0)
+		first = last = clamp_page(v, v->page);
+	int count = 0;
+	for (int i = first; i <= last; i++) {
+		int pw = page_dev_w(v, i, scale);
+		int ph = page_dev_h(v, i, scale);
+		int vx0, vx1;
+		if (pw > vw) {
+			int sx = v->scroll_x < 0 ? 0 : v->scroll_x;
+			if (sx > pw - vw)
+				sx = pw - vw;
+			vx0 = sx;
+			vx1 = sx + vw;
+		} else {
+			vx0 = 0;
+			vx1 = pw;
+		}
+		int top = page_dev_top(v, i, scale);
+		int vy0 = v->scroll_y - top;
+		emit_tiles(i, pw, ph, vx0, vx1, vy0, vy0 + vh, out, max,
+			&count);
+	}
+	if (first > 0) {
+		int i = first - 1;
+		int pw = page_dev_w(v, i, scale);
+		int ph = page_dev_h(v, i, scale);
+		int vx0, vx1;
+		visible_x_range(v, pw, &vx0, &vx1);
+		if (v->view_w <= 0)
+			vx1 = pw < vw ? pw : vw;
+		emit_tiles(i, pw, ph, vx0, vx1, ph - vh, ph, out, max,
+			&count);
+	}
+	if (last < v->pages - 1) {
+		int i = last + 1;
+		int pw = page_dev_w(v, i, scale);
+		int ph = page_dev_h(v, i, scale);
+		int vx0, vx1;
+		visible_x_range(v, pw, &vx0, &vx1);
+		if (v->view_w <= 0)
+			vx1 = pw < vw ? pw : vw;
+		emit_tiles(i, pw, ph, vx0, vx1, 0, vh, out, max, &count);
 	}
 	return count;
 }

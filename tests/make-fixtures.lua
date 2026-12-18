@@ -12,6 +12,9 @@
 -- rotated.pdf: one 612x792 page with /Rotate 90 and a filled square
 -- near one corner, to pin how Poppler folds a page's own rotation
 -- into the reported size and the rendered image.
+-- oversized.pdf: one 4000x5000pt page, for the tiling slice
+-- (0.1.6): at any real zoom its rendered size exceeds one tile,
+-- and at high zoom it exceeds the whole-page render bound.
 -- plain.pdf and password.pdf are not regenerated here.
 
 local FONT = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
@@ -102,6 +105,12 @@ local ROTATED = {
         size = 24, rotate = 90, rect = { x = 72, y = 72, w = 36, h = 36 } },
 }
 
+local OVERSIZED = {
+    { w = 4000, h = 5000, text = "tam-taos oversized page", x = 72, y = 4900,
+        size = 72, rect = { x = 200, y = 200, w = 3600, h = 4600 } },
+}
+
 write_file(dir .. "multi.pdf", build_pdf(page_objects(MULTI)))
 write_file(dir .. "long.pdf", build_pdf(page_objects(LONG)))
 write_file(dir .. "rotated.pdf", build_pdf(page_objects(ROTATED)))
+write_file(dir .. "oversized.pdf", build_pdf(page_objects(OVERSIZED)))

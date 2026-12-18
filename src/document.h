@@ -62,6 +62,17 @@ bool taos_document_page_sizes(const taos_document *doc,
 bool taos_document_render(const taos_document *doc, int page, double scale,
 	int rotation, struct taos_image *img, char *err, size_t errsz);
 
+/* Render one tile of a page: the w by h device-pixel rectangle at
+ * (x, y) in the displayed (post-rotation) page image at scale and
+ * rotation, exactly as taos_document_render would produce those
+ * pixels. The tile must lie wholly inside the displayed page and
+ * is itself bounded like a whole render; the page as a whole has
+ * no pixel cap here, so oversized pages render tile by tile.
+ * Returns false on error, with err set as above. */
+bool taos_document_render_tile(const taos_document *doc, int page,
+	double scale, int rotation, int x, int y, int w, int h,
+	struct taos_image *img, char *err, size_t errsz);
+
 /* Extracted page text (owned by the caller), or NULL. */
 char *taos_document_page_text(const taos_document *doc, int page);
 

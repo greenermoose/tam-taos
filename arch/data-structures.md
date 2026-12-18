@@ -88,24 +88,30 @@ whole call. The viewer copies both arrays.
   (top of the target page, x = 0); zoom, fit and resize changes
   preserve the centre stack point (and rescale x by the ratio).
 - `cache` (dynamic array of `struct taos_slot`, with `cache_n`,
-  `cache_bytes` and `cache_budget`): retained page images keyed by
-  document revision, page, scale and rotation. Each entry
+  `cache_bytes` and `cache_budget`): retained tile images keyed by
+  document revision, page, scale, rotation and tile origin
+  (`tx`/`ty` in the displayed page), each carrying the displayed
+  page size it came from. Each entry
   accounts `stride × height × 4`
   bytes (overflow-checked); the budget is `TAOS_CACHE_MAX_BYTES`
-  (128 MiB). `taos_viewer_set_image` installs, then evicts
-  least-recently-used entries — wanted pages (visible plus one
-  neighbour on each side) last — until the budget holds; one
+  (128 MiB). `taos_viewer_set_tile` installs (a whole published
+  image is the (0,0) tile of a page its own size), then evicts
+  least-recently-used entries — wanted tiles (visible tiles plus
+  the neighbours' nearest bands) last — until the budget holds; one
   image larger than the budget is retained alone. The revision
   bumps on every reset/`set_page_sizes`, which also empties the
-  cache. Draw and `has_page` lookups touch the LRU clock and
+  cache. Draw and `has_tile` lookups touch the LRU clock and
   match the desired scale exactly, so a stale-scale or
-  stale-revision image is never drawn; pages without a matching
+  stale-revision image is never drawn; tiles without a matching
   entry draw as blank grey rectangles.
 - Notification coalescing: `notified_first`/`notified_last`/
   `notified_scale`/`notified_rotation` record the visible range,
-  scale and view rotation last handed to `on_view`, so repeated
-  draws at one size, and scrolls that do not change the visible
-  range, do not re-request renders; a rotation always does, even
+  scale and view rotation last handed to `on_view`, and
+  `notified_scroll_x`/`notified_scroll_y`/`notified_view_w`/
+  `notified_view_h` record the scroll and viewport size, so
+  repeated draws at one size do not re-request renders, but
+  moving inside a page (which changes the wanted tiles) always
+  does; a rotation always does, even
   at 180 degrees where sizes and scale are unchanged.
 - View rotation (`rotation`, degrees clockwise): display-only and
   persistent across documents. Page sizes are stored as Poppler
@@ -119,7 +125,13 @@ whole call. The viewer copies both arrays.
   and revisions.
 - Wanted set: `taos_viewer_wanted_pages` returns the visible pages
   in stack order, then the previous page, then the next, plus the
-  desired scale.
+  desired scale. `taos_viewer_wanted_tiles` is the tile-granular
+  form the worker uses: visible tiles row-major, then the
+  previous page's bottom viewport-height band, then the next
+  page's top band, each clipped to the viewport's horizontal
+  page-coordinate range. Tiles are 1024 device pixels square
+  (`TAOS_TILE_PX`), clipped at page edges, in post-rotation
+  displayed space.
 - Layout note: the top box must expand into the window
   (`atom_expand(box, 1, 1)`), or it and the canvas inside it stay
   at natural height — a canvas's measure is zero in tam-atom, so
@@ -130,4 +142,9 @@ whole call. The viewer copies both arrays.
 
 `taos_document_render` refuses a scale that is not positive and
 finite, and any image over 64 megapixels, so a hostile page size
-cannot force an unbounded allocation.
+cannot force an unbounded allocation. `taos_document_render_tile`
+renders one 1024px tile instead: the tile itself is bounded the
+same way, but the page behind it is not, so oversized pages
+render tile by tile; the clip is taken in device space before
+the rotation and scale transforms compose under it, and the
+turn geometry is the full displayed page.

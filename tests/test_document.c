@@ -70,6 +70,65 @@ static void blue_bbox(const struct taos_image *img, int *x0, int *y0,
 		}
 }
 
+/* Tiled assembly must be pixel-identical to the whole-page
+ * render at the same scale and rotation, tile grid step odd
+ * sizes included so seams land mid-primitive. Returns the
+ * number of tiles used, or -1 on any failure (CHECKs inside). */
+static int check_tiles_match_whole(taos_document *doc, int page,
+	double scale, int rotation, int step_x, int step_y)
+{
+	char err[256];
+	struct taos_image whole = { 0 };
+	CHECK(taos_document_render(doc, page, scale, rotation, &whole,
+		    err, sizeof(err)));
+	if (whole.px == NULL)
+		return -1;
+	int tiles = 0;
+	long bad_rows = 0, bad_pixels = 0;
+	for (int ty = 0; ty < whole.h; ty += step_y) {
+		int th = whole.h - ty < step_y ? whole.h - ty : step_y;
+		for (int tx = 0; tx < whole.w; tx += step_x) {
+			int tw = whole.w - tx < step_x
+				? whole.w - tx
+				: step_x;
+			struct taos_image tile = { 0 };
+			CHECK(taos_document_render_tile(doc, page, scale,
+				    rotation, tx, ty, tw, th, &tile, err,
+				    sizeof(err)));
+			CHECK(tile.w == tw && tile.h == th &&
+				tile.px != NULL);
+			if (tile.px != NULL) {
+				for (int y = 0; y < th; y++) {
+					const uint32_t *trow = tile.px +
+						(size_t)y * (size_t)tile.stride;
+					const uint32_t *wrow = whole.px +
+						(size_t)(ty + y) *
+						(size_t)whole.stride +
+						(size_t)tx;
+					if (memcmp(trow, wrow,
+						    (size_t)tw *
+						    sizeof(uint32_t)) != 0) {
+						bad_rows++;
+						for (int x = 0; x < tw; x++)
+							if (trow[x] != wrow[x])
+								bad_pixels++;
+					}
+				}
+			}
+			taos_image_free(&tile);
+			tiles++;
+		}
+	}
+	if (bad_rows > 0)
+		fprintf(stderr,
+			"tiles mismatch: page %d scale %.2f rot %d: "
+			"%ld bad rows, %ld bad pixels\n",
+			page, scale, rotation, bad_rows, bad_pixels);
+	CHECK(bad_rows == 0);
+	taos_image_free(&whole);
+	return tiles;
+}
+
 int main(void)
 {
 	char err[256];
@@ -332,6 +391,59 @@ int main(void)
 			CHECK(stray == 0);
 		}
 		taos_image_free(&rimg);
+		taos_document_free(doc);
+		doc = NULL;
+	}
+
+	/* Tiled rendering (0.1.6): assembly over an odd-step grid
+	 * is pixel-identical to the whole render at every view
+	 * rotation and at a fractional scale. The plain page at
+	 * scale 3 is 1836x2376 - several tiles either way. */
+	CHECK(taos_document_open("tests/fixtures/plain.pdf", NULL, &doc,
+		    err, sizeof(err)) == TAOS_OPEN_OK);
+	CHECK(doc != NULL);
+	if (doc != NULL) {
+		CHECK(check_tiles_match_whole(doc, 0, 3.0, 0, 317, 211) > 20);
+		CHECK(check_tiles_match_whole(doc, 0, 3.0, 90, 317, 211) > 20);
+		CHECK(check_tiles_match_whole(doc, 0, 3.0, 180, 317, 211) > 20);
+		CHECK(check_tiles_match_whole(doc, 0, 3.0, 270, 317, 211) > 20);
+		CHECK(check_tiles_match_whole(doc, 0, 1.5, 90, 317, 211) > 4);
+		/* Out-of-range and empty tiles are errors, not crashes. */
+		struct taos_image bad = { 0 };
+		CHECK(!taos_document_render_tile(doc, 0, 1.0, 0, 600, 0,
+			    100, 10, &bad, err, sizeof(err)));
+		CHECK(bad.px == NULL);
+		CHECK(!taos_document_render_tile(doc, 0, 1.0, 0, 0, 0, 0,
+			    10, &bad, err, sizeof(err)));
+		CHECK(!taos_document_render_tile(doc, 0, 1.0, 45, 0, 0,
+			    10, 10, &bad, err, sizeof(err)));
+		CHECK(!taos_document_render_tile(doc, 9, 1.0, 0, 0, 0,
+			    10, 10, &bad, err, sizeof(err)));
+		/* At scale 16 the plain page is 9792x12672 (124 MP):
+		 * the whole render refuses it, a tile still works. */
+		struct taos_image huge = { 0 };
+		CHECK(!taos_document_render(doc, 0, 16.0, 0, &huge, err,
+			    sizeof(err)));
+		CHECK(huge.px == NULL);
+		CHECK(taos_document_render_tile(doc, 0, 16.0, 0, 5000, 5000,
+			    1024, 1024, &huge, err, sizeof(err)));
+		CHECK(huge.w == 1024 && huge.h == 1024 && huge.px != NULL);
+		taos_image_free(&huge);
+		taos_document_free(doc);
+		doc = NULL;
+	}
+
+	/* Oversized fixture: 4000x5000pt; even at scale 1.0 the
+	 * page is 20 MP and takes several 1024px tiles. */
+	CHECK(taos_document_open("tests/fixtures/oversized.pdf", NULL,
+		    &doc, err, sizeof(err)) == TAOS_OPEN_OK);
+	CHECK(doc != NULL);
+	if (doc != NULL) {
+		double w = 0, h = 0;
+		CHECK(taos_document_page_size(doc, 0, &w, &h));
+		CHECK(w == 4000 && h == 5000);
+		CHECK(check_tiles_match_whole(doc, 0, 1.0, 0, 1024, 1024) ==
+			20); /* ceil(4000/1024) x ceil(5000/1024) = 4x5 */
 		taos_document_free(doc);
 		doc = NULL;
 	}

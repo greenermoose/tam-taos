@@ -358,6 +358,73 @@ int main(void)
 	taos_viewer_set_rotation(&v, 360);
 	CHECK(taos_viewer_rotation(&v) == 0);
 
+	/* Tiling oversized pages (0.1.6): at zoom 4.0 page 1 is
+	 * 2448x3168 device px, several 1024px tiles. Wanted tiles
+	 * are the visible ones first (row-major), then the next
+	 * page's band nearest the viewport. */
+	taos_viewer_set_page_sizes(&v, 3, PAGE_WS, PAGE_HS);
+	v.mode = TAOS_ZOOM;
+	v.zoom_scale = 4.0;
+	taos_viewer_set_view_size(&v, 2048, 1536);
+	taos_viewer_goto_page(&v, 0);
+	struct taos_tile wt[16];
+	double tscale = 0;
+	int nwt = taos_viewer_wanted_tiles(&v, wt, 16, &tscale);
+	/* Visible page 1: tx 0,1024 x ty 0,1024 = 4. Next page
+	 * (3168x2448 at scale 4) top band one viewport high:
+	 * tx 0,1024 x ty 0,1024 = 4. */
+	CHECK(nwt == 8);
+	CHECK(taos_viewer_wanted_tiles(&v, NULL, 0, NULL) == 8);
+	CHECK(tscale > 3.99 && tscale < 4.01);
+	CHECK(wt[0].page == 0 && wt[0].tx == 0 && wt[0].ty == 0);
+	CHECK(wt[1].page == 0 && wt[1].tx == 1024 && wt[1].ty == 0);
+	CHECK(wt[2].page == 0 && wt[2].tx == 0 && wt[2].ty == 1024);
+	CHECK(wt[3].page == 0 && wt[3].tx == 1024 && wt[3].ty == 1024);
+	CHECK(wt[4].page == 1 && wt[4].tx == 0 && wt[4].ty == 0);
+	CHECK(!taos_viewer_has_tile(&v, 0, 4.0, 0, 0));
+	/* Publishing one tile does not make the page "had": a
+	 * tile is not the whole page. */
+	struct taos_image t0 = solid_image(1024, 1024, 0xff00aa00u);
+	CHECK(t0.px != NULL);
+	taos_viewer_set_tile(&v, &t0, 0, 4.0, 0, 0, 2448, 3168);
+	CHECK(t0.px == NULL);
+	CHECK(taos_viewer_has_tile(&v, 0, 4.0, 0, 0));
+	CHECK(!taos_viewer_has_tile(&v, 0, 4.0, 1024, 0));
+	CHECK(!taos_viewer_has_page(&v, 0, 4.0));
+	/* A published tile draws. */
+	taos_viewer_set_view_size(&v, 612, 792);
+	taos_viewer_goto_page(&v, 0);
+	s = atom_win_render(win);
+	CHECK(s != NULL);
+	CHECK(surface_has_color(s, 0x00aa00u));
+	/* Tile-granular budget: two tiles of one page coexist
+	 * (tx is in the key), an unwanted tile evicts before a
+	 * wanted one, and republishing a tile replaces in place. */
+	taos_viewer_set_page_sizes(&v, 3, PAGE_WS, PAGE_HS);
+	v.mode = TAOS_ZOOM;
+	v.zoom_scale = 4.0;
+	taos_viewer_set_view_size(&v, 2048, 1536);
+	taos_viewer_goto_page(&v, 0);
+	CHECK(taos_viewer_cache_bytes(&v) == 0);
+	v.cache_budget = 90000;
+	struct taos_image ta = solid_image(100, 100, 0xff111111u);
+	struct taos_image tb = solid_image(100, 100, 0xff222222u);
+	struct taos_image tc = solid_image(100, 100, 0xff333333u);
+	CHECK(ta.px != NULL && tb.px != NULL && tc.px != NULL);
+	taos_viewer_set_tile(&v, &ta, 2, 4.0, 0, 0, 1224, 1584);
+	taos_viewer_set_tile(&v, &tb, 0, 4.0, 0, 0, 2448, 3168);
+	CHECK(taos_viewer_cache_bytes(&v) == 80000);
+	/* Same page, next tile over: both tiles of page 1 held. */
+	taos_viewer_set_tile(&v, &tc, 0, 4.0, 1024, 0, 2448, 3168);
+	CHECK(taos_viewer_cache_bytes(&v) == 80000); /* page 3 tile out */
+	CHECK(taos_viewer_has_tile(&v, 0, 4.0, 0, 0));
+	CHECK(taos_viewer_has_tile(&v, 0, 4.0, 1024, 0));
+	CHECK(!taos_viewer_has_tile(&v, 2, 4.0, 0, 0));
+	/* A revision bump empties tiles like whole pages. */
+	taos_viewer_set_page_sizes(&v, 3, PAGE_WS, PAGE_HS);
+	CHECK(taos_viewer_cache_bytes(&v) == 0);
+	CHECK(!taos_viewer_has_tile(&v, 0, 4.0, 0, 0));
+
 	taos_viewer_free(&v);
 	atom_shutdown();
 	if (failures == 0)

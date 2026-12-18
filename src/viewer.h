@@ -32,12 +32,26 @@ enum taos_fit_mode {
  * dropped, so the screenshot path still works at extreme scales. */
 #define TAOS_CACHE_MAX_BYTES ((size_t)128 * 1024 * 1024)
 
+/* Displayed-space tile edge in device pixels: oversized pages
+ * render and cache in tiles of at most this size (edges clipped
+ * to the page), so no single image exceeds about 4 MiB. */
+#define TAOS_TILE_PX 1024
+
+/* One wanted tile: the TAOS_TILE_PX square at (tx, ty) in the
+ * displayed page image (post-rotation device pixels). */
+struct taos_tile {
+	int page; /* 0-based */
+	int tx, ty;
+};
+
 struct taos_slot {
 	struct taos_image image; /* owned */
 	int page;                /* 0-based */
 	double scale;            /* device pixels per point */
 	unsigned revision;       /* document revision the image belongs to */
 	int rotation;            /* view rotation, degrees clockwise */
+	int tx, ty;              /* tile origin in the displayed page */
+	int page_w, page_h;      /* displayed page size the tile came from */
 	size_t bytes;            /* stride * height * 4, overflow-checked */
 	unsigned long last_used; /* LRU tick */
 };
@@ -75,6 +89,11 @@ struct taos_viewer {
 	int notified_first, notified_last; /* visible range coalescing */
 	double notified_scale;
 	int notified_rotation;
+	/* Intra-page scroll and viewport size: with tiles, moving
+	 * inside one page changes the wanted tiles even when the
+	 * visible page range and scale do not change. */
+	int notified_scroll_x, notified_scroll_y;
+	int notified_view_w, notified_view_h;
 	bool notified_valid;
 };
 
@@ -93,6 +112,14 @@ void taos_viewer_free(struct taos_viewer *v);
  * until the byte budget holds again. */
 void taos_viewer_set_image(struct taos_viewer *v, struct taos_image *img,
 	int page, double scale);
+/* Take ownership of one tile image (the struct is consumed) into
+ * the cache under (page, scale, rotation, tx, ty) for a displayed
+ * page of page_w by page_h device pixels, with the same eviction
+ * rules. A page that fits one tile is one tile at (0, 0). */
+void taos_viewer_set_tile(struct taos_viewer *v, struct taos_image *img,
+	int page, double scale, int tx, int ty, int page_w, int page_h);
+bool taos_viewer_has_tile(const struct taos_viewer *v, int page,
+	double scale, int tx, int ty);
 /* Current document revision and cache occupancy. The revision
  * changes on every reset/set_page_sizes, so results rendered for
  * a superseded document can be recognised and discarded. */
@@ -126,6 +153,14 @@ double taos_viewer_desired_scale(const struct taos_viewer *v);
  * scale when non-NULL. */
 int taos_viewer_wanted_pages(const struct taos_viewer *v, int *out,
 	int max, double *scale_out);
+/* Tiles main.c should render, in priority order: tiles of the
+ * visible pages intersecting the viewport, then the previous
+ * page's viewport-height band nearest the viewport, then the
+ * next page's top band. Fills out[0..max) when out is non-NULL
+ * and always returns the full wanted count. *scale_out receives
+ * the desired scale when non-NULL. */
+int taos_viewer_wanted_tiles(const struct taos_viewer *v,
+	struct taos_tile *out, int max, double *scale_out);
 
 /* Navigation and zoom. Each notifies on_view when the wanted set
  * or desired scale actually changes. goto_page aligns the target
