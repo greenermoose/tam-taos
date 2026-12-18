@@ -3,7 +3,7 @@ WHATNOW
 What tam-taos is doing now and what comes next. Read this first; revise
 it at the end of every session (work/README-work).
 
-Updated: 2026-12-18, with W6
+Updated: 2026-12-18, with W7
 
 STATE
 
@@ -42,7 +42,8 @@ WATCH OUT
 
   The dependency list is fixed (arch/dependencies.md). Versions:
   bump the patch for each landed interim milestone (0.1.1, 0.1.2,
-  ... toward 0.2.0); a phase acceptance bumps the minor. The top
+  ... toward 0.2.0; likewise 0.2.1, 0.2.2, ... toward 0.3.0, and
+  every later series); a phase acceptance bumps the minor. The top
   box in src/viewer.c must keep atom_expand(box, 1, 1): without
   it the box and canvas stay at natural height and the canvas
   collapses to its 320x200 floor (a canvas measure is zero in
