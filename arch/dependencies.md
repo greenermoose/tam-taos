@@ -24,6 +24,10 @@ fixtures and tam-pane. An independent viewer or qpdf can be used manually
 to corroborate results, but the normal build, test and application paths
 must work without qpdf.
 
+Scripts are Lua 5.5: test drivers, fixture generators, build helpers and
+playpen tools alike. Do not add Python, even standard-library-only or
+outside the normal build; Tamlinux builds, runs and tests without it.
+
 At PH01 record the tested versions and minimum API requirements,
 including the version of tam-atom. Check direct ELF dependencies and
 build manifests with every change to the linked library set.

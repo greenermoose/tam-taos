@@ -32,7 +32,7 @@ IN THIS REPOSITORY
     playpen/writer-experiment INPUT.pdf OUTPUT.pdf. Evidence for
     plans P04/P05; limits are recorded in the P01 plan.
 
-  make-fixtures.py
-    Regenerates writer-text.pdf and writer-flate.pdf (stdlib
-    only): one page with the text "tam-taos fixture" and a 2x2
+  make-fixtures.lua
+    Regenerates writer-text.pdf and writer-flate.pdf (Lua 5.5
+    with ffi): one page with the text "tam-taos fixture" and a 2x2
     red DeviceRGB image placed as /Im1.

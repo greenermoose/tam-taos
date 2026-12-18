@@ -1,0 +1,34 @@
+W9 LUA FIXTURE GENERATORS
+
+Date: 2026-12-18
+AI harness: Claude Code 2.1.352
+AI model: claude-opus-5-5
+Commits: this record lands with the work
+
+GUIDANCE
+
+  Fred: "We have a "no python" policy that muse is violating for
+  writing tests for tam-taos. Rewrite the python test to be in lua
+  and investigate how to encourage muse not to write tests in
+  python."
+
+DONE
+
+  - tests/make-fixtures.lua and playpen/make-fixtures.lua replace
+    the two Python generators, which are removed. All four PDFs
+    come out byte-identical to the committed ones under both lua
+    and tam-moon. The playpen one calls the system zlib through
+    ffi for its Flate streams.
+  - arch/dependencies.md now says scripts are Lua 5.5 and Python
+    is not used. Nothing in this repository said so before.
+  - make test, make sanitize and the writer experiment pass.
+    VERSION stays 0.1.2: no application source changed.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  - NEXT in WHATNOW is unchanged: Fred tries continuous
+    scrolling, then the bounded page cache.

@@ -3,7 +3,7 @@ WHATNOW
 What tam-taos is doing now and what comes next. Read this first;
 revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-18, with W8
+Updated: 2026-12-18, with W9
 
 STATE
 
@@ -49,6 +49,10 @@ WAITING FOR FRED
   Undo: make uninstall in this repo.
 
 WATCH OUT
+
+  No Python, in tests, fixtures or playpen either: write scripts
+  in Lua 5.5. tests/make-fixtures.lua regenerates multi.pdf and
+  long.pdf.
 
   The dependency list is fixed (arch/dependencies.md). Versions:
   bump the patch for each landed interim milestone (0.1.1,

@@ -126,9 +126,9 @@ int main(void)
 	free(plain_before);
 	free(plain_after);
 
-	/* Multi-page fixture (tests/make-fixtures.py): three pages of
+	/* Multi-page fixture (tests/make-fixtures.lua): three pages of
 	 * different sizes, one known line each; regenerate with
-	 * python3 tests/make-fixtures.py if this fails on content. */
+	 * lua tests/make-fixtures.lua if this fails on content. */
 	CHECK(taos_document_open("tests/fixtures/multi.pdf", NULL, &doc, err,
 		    sizeof(err)) == TAOS_OPEN_OK);
 	CHECK(doc != NULL);
@@ -168,7 +168,7 @@ int main(void)
 		doc = NULL;
 	}
 
-	/* Long fixture (tests/make-fixtures.py): 24 same-size pages
+	/* Long fixture (tests/make-fixtures.lua): 24 same-size pages
 	 * for continuous scrolling across many boundaries. */
 	CHECK(taos_document_open("tests/fixtures/long.pdf", NULL, &doc, err,
 		    sizeof(err)) == TAOS_OPEN_OK);
