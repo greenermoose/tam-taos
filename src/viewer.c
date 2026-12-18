@@ -503,11 +503,20 @@ static void draw_canvas(atom_widget *canvas, struct atom_surface *s,
 	for (int i = 0; i < v->pages; i++) {
 		int pw = page_dev_w(v, i, scale);
 		int ph = page_dev_h(v, i, scale);
-		int px = area.x + (area.w - pw) / 2;
+		/* A page that fits is centred; an oversized page
+		 * is placed by scroll_x alone. Centring an
+		 * oversized page first would shift it left by half
+		 * the excess, putting its leftmost strip off-canvas
+		 * at scroll_x 0 where no scroll can reach it. */
+		int px;
 		if (pw > area.w) {
 			int sx = v->scroll_x > pw - area.w ? pw - area.w
 							  : v->scroll_x;
-			px -= sx;
+			if (sx < 0)
+				sx = 0;
+			px = area.x - sx;
+		} else {
+			px = area.x + (area.w - pw) / 2;
 		}
 		int py = area.y + page_dev_top(v, i, scale) - v->scroll_y;
 		int cx0 = px > vx0 ? px : vx0;

@@ -3,13 +3,13 @@ WHATNOW
 What tam-taos is doing now and what comes next. Read this first;
 revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-18, with W14
+Updated: 2026-12-18, with W15
 
 STATE
 
-  Version 0.1.7 on dev (interim PH02 milestone; PH01 accepted at
+  Version 0.1.8 on dev (interim PH02 milestone; PH01 accepted at
   0.1.0 in W5, 0.1.1 in W5, 0.1.2 in W8, 0.1.3 in W10, 0.1.4 in
-  W11, 0.1.5 in W12, 0.1.6 in W13). Fred confirmed view rotation works on
+  W11, 0.1.5 in W12, 0.1.6 in W13, 0.1.7 in W14). Fred confirmed view rotation works on
   0.1.5; no rotation retry is outstanding. PH02 is in
   progress toward 0.2.0: all pages form one continuous stack at a
   single scale (12pt logical gap, centred horizontally in W8).
@@ -45,15 +45,18 @@ STATE
   Left/Right scroll horizontally inside a page wider than
   the viewport and page-jump at the edges (W14, 0.1.7);
   before that they were page jumps only, which reset the
-  horizontal offset.
+  horizontal offset. Oversized pages place by scroll
+  offset alone in the draw (W15, 0.1.8): centring them first
+  made the leftmost strip unreachable at scroll_x 0.
   See ROADMAP.md and plans/P02-viewport.md.
 
 NEXT
 
-  1. Fred retries 0.1.7 (WAITING FOR FRED): on
-     tests/fixtures/oversized.pdf, Left/Right scroll
-     sideways while the page is wider than the window (and
-     page-jump at the edges). The W13 tiling checks still
+  1. Fred retries 0.1.8 (WAITING FOR FRED): on
+     tests/fixtures/oversized.pdf, both page edges are
+     reachable (left edge at scroll_x 0, right edge at full
+     right scroll); Left/Right scroll sideways mid-page and
+     page-jump at the edges. The W13 tiling checks still
      apply: no seams, no lingering grey after tiles settle,
      at several zooms and after rotating. The 0.1.3 cache
      trial is still open too (see W10's record).

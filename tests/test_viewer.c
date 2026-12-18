@@ -42,6 +42,27 @@ static bool surface_has_color(const struct atom_surface *s, uint32_t rgb)
 	return false;
 }
 
+/* Horizontal extent of a colour in the surface. */
+static void color_bbox(const struct atom_surface *s, uint32_t rgb,
+	int *x0, int *x1, int *count)
+{
+	*x0 = s->w;
+	*x1 = -1;
+	*count = 0;
+	for (int y = 0; y < s->h; y++)
+		for (int x = 0; x < s->w; x++) {
+			uint32_t p =
+				s->px[(size_t)y * (size_t)s->stride + (size_t)x];
+			if ((p & 0xffffffu) != rgb)
+				continue;
+			(*count)++;
+			if (x < *x0)
+				*x0 = x;
+			if (x > *x1)
+				*x1 = x;
+		}
+}
+
 static struct taos_image solid_image(int w, int h, uint32_t argb)
 {
 	struct taos_image img = { 0 };
@@ -466,6 +487,50 @@ int main(void)
 	CHECK(taos_viewer_page(&v) == 1);
 	CHECK(taos_viewer_key(&v, ATOM_KEY_LEFT, 0));
 	CHECK(taos_viewer_page(&v) == 0);
+
+	/* Oversized draw placement (0.1.8): at scroll_x 0 the
+	 * leftmost tile fills the whole canvas width, and at the
+	 * right edge the last tile (400px wide) is fully visible
+	 * against the right edge. Before the fix the oversized
+	 * page was centred first, so its leftmost strip sat
+	 * off-canvas at scroll_x 0 (unreachable) and the right
+	 * tile was pushed out at the right edge. Page 1 at zoom
+	 * 4 is 2448x3168; tiles are 1024px. */
+	taos_viewer_set_page_sizes(&v, 3, PAGE_WS, PAGE_HS);
+	v.cache_budget = TAOS_CACHE_MAX_BYTES; /* earlier sections shrank it */
+	v.mode = TAOS_ZOOM;
+	v.zoom_scale = 4.0;
+	taos_viewer_set_view_size(&v, 612, 792);
+	taos_viewer_goto_page(&v, 0);
+	CHECK(v.scroll_x == 0);
+	struct taos_image left_tile = solid_image(1024, 1024, 0xffc01020u);
+	CHECK(left_tile.px != NULL);
+	taos_viewer_set_tile(&v, &left_tile, 0, 4.0, 0, 0, 2448, 3168);
+	s = atom_win_render(win);
+	CHECK(s != NULL);
+	int rx0, rx1, rn;
+	color_bbox(s, 0xc01020u, &rx0, &rx1, &rn);
+	CHECK(rn > 0);
+	CHECK(rx1 - rx0 + 1 >= v.view_w - 2);
+	struct taos_image right_tile =
+		solid_image(400, 1024, 0xff00aa00u);
+	CHECK(right_tile.px != NULL);
+	taos_viewer_set_tile(&v, &right_tile, 0, 4.0, 2048, 0, 2448, 3168);
+	taos_viewer_scroll_by(&v, 100000, 0);
+	s = atom_win_render(win);
+	CHECK(s != NULL);
+	int gx0, gx1, gn;
+	color_bbox(s, 0x00aa00u, &gx0, &gx1, &gn);
+	CHECK(gn > 0);
+	CHECK(gx1 - gx0 + 1 >= 398);
+	/* And back: the left tile fills the width again. */
+	taos_viewer_scroll_by(&v, -100000, 0);
+	CHECK(v.scroll_x == 0);
+	s = atom_win_render(win);
+	CHECK(s != NULL);
+	color_bbox(s, 0xc01020u, &rx0, &rx1, &rn);
+	CHECK(rn > 0);
+	CHECK(rx1 - rx0 + 1 >= v.view_w - 2);
 
 	taos_viewer_free(&v);
 	atom_shutdown();

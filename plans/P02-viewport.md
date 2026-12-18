@@ -5,7 +5,8 @@
   scrolling across pages; 0.1.3 = W10 byte-accounted page cache;
   0.1.4 = W11 view rotation; 0.1.5 = W12 canvas focus on open;
   0.1.6 = W13 tiling oversized pages;
-  0.1.7 = W14 horizontal arrow scrolling)
+  0.1.7 = W14 horizontal arrow scrolling;
+  0.1.8 = W15 oversized draw placement)
 - **Phase:** PH02
 
 ## Goal
@@ -118,6 +119,15 @@ Make normal long-document reading responsive.
   move that way; at the edge, or when the page fits, they keep
   their previous/next page meaning. Page Down/Page Up and
   Space are unchanged.
+
+- 2026-12-18 (W15): oversized draw placement fixed as 0.1.8.
+  Fred could scroll all the way right but not left on the
+  oversized page: draw_canvas centred oversized pages and
+  then subtracted scroll_x, shifting the page left by half
+  the excess width so the leftmost strip was unreachable at
+  scroll_x 0. Oversized pages now place by scroll_x alone,
+  matching the wanted-tile maths; pages that fit are still
+  centred.
 
 ## Acceptance
 
