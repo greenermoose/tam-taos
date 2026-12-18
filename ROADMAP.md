@@ -2,21 +2,24 @@
 
 A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 
-- **Current version:** 0.1.0 (`dev`)
-- **Progress:** PH01 complete: the native reader foundation (window,
-  Poppler/Cairo rendering, build contract) and the writer experiment
-  are built, tested and accepted. PH02 in progress: live fitting,
-  navigation and zoom first.
-- **Versioning:** Minor versions introduce new capabilities and patch
-  versions fix defects. Component versions are independent of Tamlinux.
-  Add minor milestones when substantial work warrants them.
+- **Current version:** 0.1.1 (`dev`)
+- **Progress:** PH01 complete at 0.1.0: the native reader foundation
+  (window, Poppler/Cairo rendering, build contract) and the writer
+  experiment are built, tested and accepted. PH02 in progress toward
+  0.2.0: 0.1.1 landed live fitting, navigation and zoom.
+- **Versioning:** A phase acceptance bumps the minor version (0.1.0,
+  0.2.0, ...). Between minors, each interim milestone that lands
+  bumps the patch version by one (0.1.1, 0.1.2, ...), so every
+  landed slice has a distinct version; the next minor acceptance
+  resets the patch to 0. Component versions are independent of
+  Tamlinux. Add minor milestones when substantial work warrants them.
 
 ## Phase summary
 
 | Phase | Versions | Goal | Plan | Status |
 |---|---|---|---|---|
 | PH01 | 0.1.0 | Native reader foundation | [P01-foundation.md](plans/P01-foundation.md) | Complete |
-| PH02 | 0.2.0 | Reading and navigation | [P02-viewport.md](plans/P02-viewport.md) | In progress |
+| PH02 | 0.1.1 → 0.2.0 | Reading and navigation | [P02-viewport.md](plans/P02-viewport.md) | In progress |
 | PH03 | 0.3.0 | Find, selection and document navigation | [P03-discovery.md](plans/P03-discovery.md) | Planned |
 | PH04 | 0.4.0 | C17 PDF object reader | [P04-object-reader.md](plans/P04-object-reader.md) | Planned |
 | PH05 | 0.5.0 | Native PDF writer | [P05-writer.md](plans/P05-writer.md) | Planned |
@@ -35,6 +38,9 @@ A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 - 2026-12-18, Fred approved a public tam-idol 1.8.1 repository at 0.0.0.
   The application uses tam-atom, libtam, system Poppler C API, Cairo
   and GLib with a first-party C17 PDF writer. qpdf supplies ideas.
+- 2026-12-18, Fred directed interim versions between minors: each
+  landed milestone between 0.1.0 and 0.2.0 gets its own patch
+  version (0.1.1, 0.1.2, ...); 0.2.0 remains the PH02 acceptance.
 - 2026-12-18, Fred agreed that 1.0 replaces individual text runs and
   images where layout can be preserved, with clear limits for unsupported
   files. Paragraph reflow, OCR, font substitution, scanned-text editing,
@@ -52,6 +58,7 @@ A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 
 | Version | Milestone | Status |
 |---|---|---|
+| 0.1.1 | Live fit-page/fit-width, page navigation and zoom (W5). | Built |
 | 0.2.0 | Make normal long-document reading responsive. | In progress |
 
 ### Phase PH03: Find, selection and document navigation (0.3.0) — [P03-discovery.md](plans/P03-discovery.md)

@@ -10,11 +10,12 @@ Follows the tam-idol 1.8.1 standard.
 
 STATUS
 
-  Version 0.1.0. tam-taos opens a local PDF on tam-pane and renders
-  it through Poppler and Cairo on a canvas, with a password prompt
-  for encrypted files. PH02 (0.2.0) is in progress: live window
-  fitting, page navigation and zoom. ROADMAP.md gives the path to
-  1.0.0.
+  Version 0.1.1 (interim PH02 milestone toward 0.2.0). tam-taos
+  opens a local PDF on tam-pane and renders it through Poppler
+  and Cairo on a canvas, with a password prompt for encrypted
+  files. PH02 is in progress: live window fitting, page
+  navigation and zoom landed in 0.1.1. ROADMAP.md gives the path
+  to 1.0.0.
 
 GOAL
 

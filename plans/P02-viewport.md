@@ -1,6 +1,6 @@
 # P02 — Reading and navigation
 
-- **Status:** In progress (target 0.2.0; W5 landed live fit-page/
+- **Status:** In progress (target 0.2.0; 0.1.1 = W5 live fit-page/
   fit-width, single-page navigation and zoom)
 - **Phase:** PH02
 
@@ -17,6 +17,10 @@ Make normal long-document reading responsive.
 - Use the tam-atom scale and frame callbacks; cancel queued obsolete jobs and discard stale completed results. Preserve an anchor while zooming or resizing.
 
 ## Decided during the phase
+
+- 2026-12-18 (W6): interim patch versions between minors. Each
+  landed PH02 milestone bumps the patch (0.1.1 for W5, then
+  0.1.2, ...); PH02 acceptance bumps to 0.2.0.
 
 - 2026-12-18 (W5): one page at a time first; continuous scrolling,
   the byte-accounted cache, view rotation and tiling follow in later
