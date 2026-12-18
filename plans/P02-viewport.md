@@ -2,7 +2,8 @@
 
 - **Status:** In progress (target 0.2.0; 0.1.1 = W5 live fit-page/
   fit-width, single-page navigation and zoom; 0.1.2 = W8 continuous
-  scrolling across pages; 0.1.3 = W10 byte-accounted page cache)
+  scrolling across pages; 0.1.3 = W10 byte-accounted page cache;
+  0.1.4 = W11 view rotation)
 - **Phase:** PH02
 
 ## Goal
@@ -61,6 +62,22 @@ Make normal long-document reading responsive.
   as the generation, and results from either mismatch are
   discarded. Rotation and tiling follow next; the 1,000-page and
   fractional-scale acceptance checks still close PH02 at 0.2.0.
+
+- 2026-12-18 (W11): view rotation landed as 0.1.4. Display-only,
+  stepped clockwise 0/90/180/270 by `R` or the Rotate button, on
+  top of each page's own `/Rotate`: Poppler already folds a page's
+  rotation into its reported size and rendering, so the viewer
+  stores those displayed sizes and swaps width/height at 90/270
+  (effective sizes drive stack tops, fit scales, wanted pages and
+  drawing). Rotating preserves the centre page and the centre's
+  fraction within it; the worker job/result carry the rotation
+  and stale-angle results are discarded beside stale generations
+  and revisions; notification coalescing includes the rotation,
+  so even a 180-degree turn at an unchanged scale re-requests.
+  Cache entries at other angles are kept (rotate-back hits).
+  Binding `R` was the plan's reversible default, approved without
+  change. Tiling oversized pages follows next; the 1,000-page
+  and fractional-scale acceptance checks still close PH02.
 
 ## Acceptance
 

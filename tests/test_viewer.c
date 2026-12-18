@@ -283,6 +283,76 @@ int main(void)
 	CHECK(taos_viewer_cache_bytes(&v) == 0);
 	CHECK(!taos_viewer_has_page(&v, 1, 1.0));
 
+	/* View rotation (0.1.4): effective page sizes swap at
+	 * 90/270, stack tops rebuild, fit follows the effective
+	 * reference page, the centre page/offset is preserved, the
+	 * view re-requests even when scale and range are unchanged
+	 * (180), and the cache misses at the new angle but hits
+	 * again on rotate-back. Zoom pinned at 1.0, canvas 612x792. */
+	taos_viewer_set_page_sizes(&v, 3, PAGE_WS, PAGE_HS);
+	v.mode = TAOS_ZOOM;
+	v.zoom_scale = 1.0;
+	taos_viewer_set_view_size(&v, 612, 792);
+	taos_viewer_goto_page(&v, 0);
+	CHECK(taos_viewer_rotation(&v) == 0);
+	struct taos_image ra = solid_image(100, 100, 0xffaa0000u);
+	CHECK(ra.px != NULL);
+	taos_viewer_set_image(&v, &ra, 0, 1.0);
+	CHECK(taos_viewer_has_page(&v, 0, 1.0));
+	/* Centre in page 2 at rotation 0: scroll 800 puts the
+	 * viewport centre at 1196pt, page 2 spans 804..1416pt. */
+	taos_viewer_scroll_by(&v, 0, 800);
+	CHECK(taos_viewer_page(&v) == 1);
+	before = view_requests;
+	taos_viewer_rotate_step(&v, 1);
+	CHECK(taos_viewer_rotation(&v) == 90);
+	CHECK(view_requests > before);
+	/* Effective heights at 90 are the widths: tops 0, 612+12,
+	 * 624+792+12. The centre fraction within page 2 carries
+	 * over: centre = 624 + (392/612)*792 = 1131pt, so at scale
+	 * 1.0 scroll_y = 1131 - 396 = 735. */
+	CHECK(v.page_top_pt[1] == 624 && v.page_top_pt[2] == 1428);
+	CHECK(taos_viewer_page(&v) == 1);
+	CHECK(v.scroll_y >= 733 && v.scroll_y <= 737);
+	CHECK(!taos_viewer_has_page(&v, 0, 1.0)); /* cache miss at 90 */
+	struct taos_image rb = solid_image(100, 100, 0xff00aa00u);
+	CHECK(rb.px != NULL);
+	taos_viewer_set_image(&v, &rb, 0, 1.0);
+	CHECK(taos_viewer_has_page(&v, 0, 1.0));
+	/* Fit at 90 sizes against the effective page: page 2 is
+	 * effectively 612x792, so fit-width is 612/612 = 1.0 (it
+	 * was 612/792 = 0.773 at rotation 0). */
+	taos_viewer_goto_page(&v, 1);
+	taos_viewer_set_fit_mode(&v, TAOS_FIT_WIDTH);
+	ds = taos_viewer_desired_scale(&v);
+	CHECK(ds > 0.99 && ds < 1.01);
+	/* Rotate back: the rotation-0 cache entry hits again and
+	 * the centre fraction within page 2 is restored. */
+	v.mode = TAOS_ZOOM;
+	v.zoom_scale = 1.0;
+	taos_viewer_rotate_step(&v, -1);
+	CHECK(taos_viewer_rotation(&v) == 0);
+	CHECK(v.page_top_pt[1] == 804 && v.page_top_pt[2] == 1428);
+	CHECK(taos_viewer_has_page(&v, 0, 1.0));
+	/* R steps clockwise through the key path. */
+	CHECK(taos_viewer_key(&v, ATOM_KEY_R, 0));
+	CHECK(taos_viewer_rotation(&v) == 90);
+	CHECK(taos_viewer_key(&v, ATOM_KEY_R, 0));
+	CHECK(taos_viewer_rotation(&v) == 180);
+	/* 180 has the same effective sizes, range and zoom scale
+	 * as 0, but the view must still re-request renders. */
+	taos_viewer_goto_page(&v, 0);
+	before = view_requests;
+	taos_viewer_set_rotation(&v, 0);
+	CHECK(view_requests > before);
+	/* Normalisation: any multiple of 90 lands in 0/90/180/270. */
+	taos_viewer_set_rotation(&v, 450);
+	CHECK(taos_viewer_rotation(&v) == 90);
+	taos_viewer_set_rotation(&v, -90);
+	CHECK(taos_viewer_rotation(&v) == 270);
+	taos_viewer_set_rotation(&v, 360);
+	CHECK(taos_viewer_rotation(&v) == 0);
+
 	taos_viewer_free(&v);
 	atom_shutdown();
 	if (failures == 0)

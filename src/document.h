@@ -38,8 +38,11 @@ void taos_document_free(taos_document *doc);
 const char *taos_document_path(const taos_document *doc);
 int taos_document_n_pages(const taos_document *doc);
 
-/* Page size in PDF points (1/72 inch), before rotation. Returns false
- * for an out-of-range page. */
+/* Page size in PDF points (1/72 inch) as Poppler displays the
+ * page: a page's own /Rotate is already folded in (a portrait
+ * mediabox rotated 90 degrees reports landscape). View rotation
+ * is the viewer's business, applied on top of this size at render
+ * time. Returns false for an out-of-range page. */
 bool taos_document_page_size(const taos_document *doc, int page,
 	double *width_pt, double *height_pt);
 
@@ -51,10 +54,13 @@ bool taos_document_page_sizes(const taos_document *doc,
 	double **widths_out, double **heights_out, int *pages_out);
 
 /* Render a page scaled by scale (1.0 = point size in pixels, so 2.0
- * is 144 dpi). The image is filled white first, then the page is
- * drawn over it. Returns false on error, with err set as above. */
+ * is 144 dpi) and turned clockwise by rotation degrees. Rotation
+ * is normalised to 0/90/180/270 (45 is an error); at 90/270 the
+ * image dimensions swap. The image is filled white first, then
+ * the page is drawn over it. Returns false on error, with err
+ * set as above. */
 bool taos_document_render(const taos_document *doc, int page, double scale,
-	struct taos_image *img, char *err, size_t errsz);
+	int rotation, struct taos_image *img, char *err, size_t errsz);
 
 /* Extracted page text (owned by the caller), or NULL. */
 char *taos_document_page_text(const taos_document *doc, int page);

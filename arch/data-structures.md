@@ -89,8 +89,8 @@ whole call. The viewer copies both arrays.
   preserve the centre stack point (and rescale x by the ratio).
 - `cache` (dynamic array of `struct taos_slot`, with `cache_n`,
   `cache_bytes` and `cache_budget`): retained page images keyed by
-  document revision, page, scale and rotation (0 until the PH02
-  rotation slice). Each entry accounts `stride × height × 4`
+  document revision, page, scale and rotation. Each entry
+  accounts `stride × height × 4`
   bytes (overflow-checked); the budget is `TAOS_CACHE_MAX_BYTES`
   (128 MiB). `taos_viewer_set_image` installs, then evicts
   least-recently-used entries — wanted pages (visible plus one
@@ -102,9 +102,21 @@ whole call. The viewer copies both arrays.
   stale-revision image is never drawn; pages without a matching
   entry draw as blank grey rectangles.
 - Notification coalescing: `notified_first`/`notified_last`/
-  `notified_scale` record the visible range and scale last handed
-  to `on_view`, so repeated draws at one size, and scrolls that do
-  not change the visible range, do not re-request renders.
+  `notified_scale`/`notified_rotation` record the visible range,
+  scale and view rotation last handed to `on_view`, so repeated
+  draws at one size, and scrolls that do not change the visible
+  range, do not re-request renders; a rotation always does, even
+  at 180 degrees where sizes and scale are unchanged.
+- View rotation (`rotation`, degrees clockwise): display-only and
+  persistent across documents. Page sizes are stored as Poppler
+  displays them (a page's own `/Rotate` folded in); the effective
+  size swaps width/height at 90/270 (`eff_w`/`eff_h`), and stack
+  tops, fit scales, wanted pages and drawing all use the
+  effective size. `taos_viewer_set_rotation` normalises to
+  0/90/180/270 and preserves the centre page plus the centre's
+  fraction within its effective height. Worker jobs/results carry
+  the rotation; mismatches are discarded with stale generations
+  and revisions.
 - Wanted set: `taos_viewer_wanted_pages` returns the visible pages
   in stack order, then the previous page, then the next, plus the
   desired scale.

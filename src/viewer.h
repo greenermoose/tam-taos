@@ -37,7 +37,7 @@ struct taos_slot {
 	int page;                /* 0-based */
 	double scale;            /* device pixels per point */
 	unsigned revision;       /* document revision the image belongs to */
-	int rotation;            /* view rotation in degrees (0 for now) */
+	int rotation;            /* view rotation, degrees clockwise */
 	size_t bytes;            /* stride * height * 4, overflow-checked */
 	unsigned long last_used; /* LRU tick */
 };
@@ -68,12 +68,13 @@ struct taos_viewer {
 	size_t cache_budget;  /* TAOS_CACHE_MAX_BYTES unless a test sets it */
 	unsigned long cache_tick; /* LRU clock */
 	unsigned revision;    /* bumped by reset/set_page_sizes */
-	int rotation;         /* view rotation, degrees; 0 until PH02 rotation */
+	int rotation;         /* view rotation, degrees clockwise (0/90/180/270) */
 
 	taos_view_cb on_view;
 	void *view_data;
 	int notified_first, notified_last; /* visible range coalescing */
 	double notified_scale;
+	int notified_rotation;
 	bool notified_valid;
 };
 
@@ -134,6 +135,16 @@ void taos_viewer_goto_page(struct taos_viewer *v, int page);
 void taos_viewer_set_fit_mode(struct taos_viewer *v,
 	enum taos_fit_mode mode);
 void taos_viewer_zoom_step(struct taos_viewer *v, int steps);
+/* View rotation, degrees clockwise. set_rotation normalises to
+ * 0/90/180/270 (truncating to the step below) and preserves the
+ * centre page and the centre's fraction within it; rotate_step
+ * turns by 90 degrees per step. Both notify on_view when the
+ * rotation actually changes. Rotation is display-only: page
+ * sizes stay as Poppler reports them, effective sizes swap at
+ * 90/270, and it persists across documents. */
+int taos_viewer_rotation(const struct taos_viewer *v);
+void taos_viewer_set_rotation(struct taos_viewer *v, int degrees);
+void taos_viewer_rotate_step(struct taos_viewer *v, int steps);
 void taos_viewer_scroll_by(struct taos_viewer *v, int dx, int dy);
 /* Record a canvas size (the draw callback does this; tests may too)
  * and notify if the wanted set or fit scale changes. */

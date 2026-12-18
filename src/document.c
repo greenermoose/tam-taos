@@ -170,11 +170,13 @@ bool taos_document_page_sizes(const taos_document *doc,
 #define TAOS_MAX_RENDER_PIXELS (64u * 1024u * 1024u)
 
 bool taos_document_render(const taos_document *doc, int page, double scale,
-	struct taos_image *img, char *err, size_t errsz)
+	int rotation, struct taos_image *img, char *err, size_t errsz)
 {
 	if (img != NULL)
 		memset(img, 0, sizeof(*img));
-	if (img == NULL || !(scale > 0) || !isfinite(scale)) {
+	int rot = ((rotation % 360) + 360) % 360;
+	if (img == NULL || !(scale > 0) || !isfinite(scale) ||
+		rot % 90 != 0) {
 		set_err(err, errsz, "invalid render request");
 		return false;
 	}
@@ -190,7 +192,12 @@ bool taos_document_render(const taos_document *doc, int page, double scale,
 		set_err(err, errsz, "page has no size");
 		return false;
 	}
-	double dw = ceil(pw * scale), dh = ceil(ph * scale);
+	/* The unturned device size, then the output size after the
+	 * view turn: 90/270 swap width and height (the pixel count
+	 * the bound checks is the same either way). */
+	double udw = ceil(pw * scale), udh = ceil(ph * scale);
+	bool swapped = rot == 90 || rot == 270;
+	double dw = swapped ? udh : udw, dh = swapped ? udw : udh;
 	if (dw < 1 || dh < 1 || dw > TAOS_MAX_RENDER_PIXELS ||
 		dh > TAOS_MAX_RENDER_PIXELS ||
 		dw * dh > (double)TAOS_MAX_RENDER_PIXELS) {
@@ -199,6 +206,7 @@ bool taos_document_render(const taos_document *doc, int page, double scale,
 		return false;
 	}
 	int w = (int)dw, h = (int)dh;
+	int uw = (int)udw, uh = (int)udh;
 	cairo_surface_t *surface =
 		cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
 	if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
@@ -210,6 +218,27 @@ bool taos_document_render(const taos_document *doc, int page, double scale,
 	cairo_t *cr = cairo_create(surface);
 	cairo_set_source_rgb(cr, 1, 1, 1);
 	cairo_paint(cr);
+	/* Turn the page clockwise by the view rotation in device
+	 * space (Cairo's y grows downward, so a positive angle is
+	 * clockwise), then scale points to device pixels. Poppler
+	 * draws the page as displayed (its own /Rotate applied)
+	 * into this transform. */
+	switch (rot) {
+	case 90:
+		cairo_translate(cr, w, 0);
+		cairo_rotate(cr, M_PI_2);
+		break;
+	case 180:
+		cairo_translate(cr, uw, uh);
+		cairo_rotate(cr, M_PI);
+		break;
+	case 270:
+		cairo_translate(cr, 0, h);
+		cairo_rotate(cr, -M_PI_2);
+		break;
+	default:
+		break;
+	}
 	cairo_scale(cr, scale, scale);
 	poppler_page_render(p, cr);
 	cairo_destroy(cr);

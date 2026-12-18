@@ -46,14 +46,44 @@ static int clamp_page(const struct taos_viewer *v, int page)
 	return page > v->pages - 1 ? v->pages - 1 : page;
 }
 
+/* Effective (displayed) page size in points: the reported size
+ * swapped at view rotations 90/270. Page sizes are stored as
+ * Poppler displays them (its /Rotate folded in); view rotation
+ * turns on top of that. */
+static double eff_w(const struct taos_viewer *v, int page)
+{
+	if (v->rotation == 90 || v->rotation == 270)
+		return v->page_hs[page];
+	return v->page_ws[page];
+}
+
+static double eff_h(const struct taos_viewer *v, int page)
+{
+	if (v->rotation == 90 || v->rotation == 270)
+		return v->page_ws[page];
+	return v->page_hs[page];
+}
+
 static int page_dev_w(const struct taos_viewer *v, int page, double scale)
 {
-	return (int)ceil(v->page_ws[page] * scale);
+	return (int)ceil(eff_w(v, page) * scale);
 }
 
 static int page_dev_h(const struct taos_viewer *v, int page, double scale)
 {
-	return (int)ceil(v->page_hs[page] * scale);
+	return (int)ceil(eff_h(v, page) * scale);
+}
+
+/* Rebuild the stack tops from the effective heights. */
+static void rebuild_tops(struct taos_viewer *v)
+{
+	if (v->page_top_pt == NULL)
+		return;
+	double top = 0;
+	for (int i = 0; i < v->pages; i++) {
+		v->page_top_pt[i] = top;
+		top += eff_h(v, i) + TAOS_PAGE_GAP_PT;
+	}
 }
 
 static int page_dev_top(const struct taos_viewer *v, int page, double scale)
@@ -138,7 +168,7 @@ static void update_current_page(struct taos_viewer *v, double scale)
 			v->page = i;
 			return;
 		}
-		if (centre_pt < top + v->page_hs[i]) {
+		if (centre_pt < top + eff_h(v, i)) {
 			v->page = i;
 			return;
 		}
@@ -266,7 +296,10 @@ static void sync_labels(struct taos_viewer *v)
 	if (v->zoom_label != NULL) {
 		char buf[64];
 		double s = taos_viewer_desired_scale(v);
-		if (s > 0)
+		if (s > 0 && v->rotation != 0)
+			snprintf(buf, sizeof(buf), "%d%%, %d°",
+				(int)(s * 100.0 + 0.5), v->rotation);
+		else if (s > 0)
 			snprintf(buf, sizeof(buf), "%d%%", (int)(s * 100.0 + 0.5));
 		else
 			snprintf(buf, sizeof(buf), "--%%");
@@ -290,12 +323,14 @@ static void notify_view(struct taos_viewer *v)
 	visible_range(v, s, &first, &last);
 	if (v->notified_valid && v->notified_first == first &&
 		v->notified_last == last &&
+		v->notified_rotation == v->rotation &&
 		!scale_differs(s, v->notified_scale))
 		return;
 	v->notified_valid = true;
 	v->notified_first = first;
 	v->notified_last = last;
 	v->notified_scale = s;
+	v->notified_rotation = v->rotation;
 	sync_labels(v);
 	if (v->on_view != NULL)
 		v->on_view(v->view_data);
@@ -475,6 +510,12 @@ static void zoom_out_clicked(atom_widget *w, void *data)
 	taos_viewer_zoom_step(data, -1);
 }
 
+static void rotate_clicked(atom_widget *w, void *data)
+{
+	(void)w;
+	taos_viewer_rotate_step(data, 1);
+}
+
 void taos_viewer_build(struct taos_viewer *v, atom_widget *win,
 	const char *initial_path, atom_cb on_open, void *data,
 	taos_view_cb on_view, void *view_data)
@@ -523,6 +564,8 @@ void taos_viewer_build(struct taos_viewer *v, atom_widget *win,
 	v->zoom_label = atom_label_add(nav, "--%");
 	atom_widget *zin = atom_button_add(nav, "Zoom +");
 	atom_on(zin, ATOM_CLICKED, zoom_in_clicked, v);
+	atom_widget *rotate = atom_button_add(nav, "Rotate");
+	atom_on(rotate, ATOM_CLICKED, rotate_clicked, v);
 
 	v->status = atom_label_add(box, "Open a PDF to begin.");
 	v->canvas = atom_canvas_add(box, draw_canvas, v);
@@ -691,14 +734,12 @@ void taos_viewer_set_page_sizes(struct taos_viewer *v, int pages,
 			v->page_top_pt = malloc((size_t)pages * sizeof(double));
 			if (v->page_ws != NULL && v->page_hs != NULL &&
 				v->page_top_pt != NULL) {
-				double top = 0;
 				for (int i = 0; i < pages; i++) {
 					v->page_ws[i] = widths_pt[i];
 					v->page_hs[i] = heights_pt[i];
-					v->page_top_pt[i] = top;
-					top += heights_pt[i] + TAOS_PAGE_GAP_PT;
 				}
 				v->pages = pages;
+				rebuild_tops(v);
 			} else {
 				free(v->page_ws);
 				free(v->page_hs);
@@ -724,7 +765,7 @@ double taos_viewer_desired_scale(const struct taos_viewer *v)
 	if (v->pages <= 0)
 		return 0;
 	int ref = clamp_page(v, v->fit_ref);
-	double pw = v->page_ws[ref], ph = v->page_hs[ref];
+	double pw = eff_w(v, ref), ph = eff_h(v, ref);
 	if (!(pw > 0) || !(ph > 0))
 		return 0;
 	double vw = v->view_w > 0 ? (double)v->view_w : TAOS_NOMINAL_W;
@@ -843,6 +884,69 @@ void taos_viewer_zoom_step(struct taos_viewer *v, int steps)
 	redraw(v);
 }
 
+int taos_viewer_rotation(const struct taos_viewer *v)
+{
+	return v != NULL ? v->rotation : 0;
+}
+
+static int norm_rotation(int degrees)
+{
+	int r = ((degrees % 360) + 360) % 360;
+	return (r / 90) * 90;
+}
+
+void taos_viewer_set_rotation(struct taos_viewer *v, int degrees)
+{
+	if (v == NULL)
+		return;
+	int rot = norm_rotation(degrees);
+	if (rot == v->rotation)
+		return;
+	/* Preserve the centre page and the centre's fraction
+	 * within its effective height, as zoom/fit preserve the
+	 * centre stack point. */
+	double before = taos_viewer_desired_scale(v);
+	int page = clamp_page(v, v->page);
+	double frac = 0;
+	bool have_centre = false;
+	if (before > 0 && v->pages > 0) {
+		double eh = eff_h(v, page);
+		if (eh > 0) {
+			double off =
+				centre_pt(v, before) - v->page_top_pt[page];
+			frac = off / eh;
+			if (frac < 0)
+				frac = 0;
+			if (frac > 1)
+				frac = 1;
+			have_centre = true;
+		}
+	}
+	v->rotation = rot;
+	rebuild_tops(v);
+	double after = taos_viewer_desired_scale(v);
+	if (have_centre && after > 0) {
+		if (before > 0)
+			v->scroll_x =
+				(int)(v->scroll_x * (after / before));
+		double centre =
+			v->page_top_pt[page] + frac * eff_h(v, page);
+		apply_centre_pt(v, centre, after);
+	} else if (after > 0 && v->pages > 0) {
+		clamp_scroll(v, after);
+		update_current_page(v, after);
+	}
+	sync_labels(v);
+	notify_view(v);
+	redraw(v);
+}
+
+void taos_viewer_rotate_step(struct taos_viewer *v, int steps)
+{
+	if (v != NULL && steps != 0)
+		taos_viewer_set_rotation(v, v->rotation + steps * 90);
+}
+
 void taos_viewer_scroll_by(struct taos_viewer *v, int dx, int dy)
 {
 	if (v == NULL)
@@ -918,6 +1022,9 @@ bool taos_viewer_key(struct taos_viewer *v, uint32_t key, unsigned mods)
 		return true;
 	case ATOM_KEY_0:
 		taos_viewer_set_fit_mode(v, TAOS_FIT_PAGE);
+		return true;
+	case ATOM_KEY_R:
+		taos_viewer_rotate_step(v, 1);
 		return true;
 	case ATOM_KEY_DOWN:
 		taos_viewer_scroll_by(v, 0, 48);

@@ -532,7 +532,7 @@ static bool verify_output(const char *path, long *green_pixels)
 		strstr(text, "tam-taos fixture") == NULL;
 	free(text);
 	struct taos_image img = { 0 };
-	ok = ok && taos_document_render(doc, 0, 1.0, &img, err,
+	ok = ok && taos_document_render(doc, 0, 1.0, 0, &img, err,
 		sizeof(err));
 	long green = 0;
 	if (ok && img.px != NULL) {

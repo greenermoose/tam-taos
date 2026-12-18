@@ -8,10 +8,11 @@
  * never touches Poppler and never blocks on it. One job runs at a
  * time and at most one result waits unconsumed. View changes while
  * busy replace the queued batch (latest wins; visible pages first,
- * then neighbours); every batch carries one generation and the
- * viewer's document revision, and results from older generations
- * or revisions are discarded, never displayed. The open job of a
- * file also returns the all-pages size table the stack needs.
+ * then neighbours); every batch carries one generation, the
+ * viewer's document revision and view rotation, and results from
+ * older generations, revisions or rotations are discarded, never
+ * displayed. The open job of a file also returns the all-pages
+ * size table the stack needs.
  *
  * Modes:
  *   tam-taos [FILE.pdf]                  the viewer window
@@ -54,6 +55,7 @@ struct job {
 	bool open_new;  /* close the worker's document and open this file */
 	int page;       /* 0-based */
 	double scale;   /* <= 0: worker fits to the nominal box */
+	int rotation;   /* view rotation, degrees clockwise */
 	bool want_sizes; /* attach the all-pages size table to the result */
 	unsigned generation; /* shared by every job in one wanted batch */
 	unsigned revision;   /* viewer revision when the batch was queued */
@@ -68,6 +70,7 @@ struct result {
 	int pages;
 	int page;
 	double scale;
+	int rotation;
 	double page_w_pt, page_h_pt;
 	double *page_ws, *page_hs; /* all sizes, when want_sizes */
 	unsigned generation;
@@ -168,6 +171,7 @@ static struct result *run_job(struct job *job, taos_document **doc_io,
 	if (res == NULL)
 		return NULL;
 	res->page = job->page;
+	res->rotation = job->rotation;
 	res->generation = job->generation;
 	res->revision = job->revision;
 	res->open_new = job->open_new;
@@ -213,13 +217,20 @@ static struct result *run_job(struct job *job, taos_document **doc_io,
 			snprintf(res->err, sizeof(res->err), "%s",
 				"page has no size");
 		} else {
+			/* The nominal fit uses the effective size at
+			 * the job's rotation, like the viewer's fit. */
+			double fit_w = res->page_w_pt, fit_h = res->page_h_pt;
+			if (job->rotation == 90 || job->rotation == 270) {
+				fit_w = res->page_h_pt;
+				fit_h = res->page_w_pt;
+			}
 			double scale = job->scale > 0
 				? job->scale
-				: nominal_fit_scale(res->page_w_pt,
-					res->page_h_pt);
+				: nominal_fit_scale(fit_w, fit_h);
 			res->scale = scale;
-			if (!taos_document_render(doc, page, scale, &res->image,
-				    err, sizeof(err))) {
+			if (!taos_document_render(doc, page, scale,
+				    job->rotation, &res->image, err,
+				    sizeof(err))) {
 				res->status = TAOS_OPEN_ERROR;
 				snprintf(res->err, sizeof(res->err), "%s", err);
 			}
@@ -287,8 +298,8 @@ static void on_worker_done(int fd, unsigned events, void *data);
  * and revision in take_result. All jobs in one batch share one
  * generation. Runs on the UI thread. */
 static void schedule_batch(const char *path, const char *password,
-	const int *pages, int n, double scale, bool want_sizes,
-	bool open_new)
+	const int *pages, int n, double scale, int rotation,
+	bool want_sizes, bool open_new)
 {
 	if (pages == NULL || n <= 0)
 		return;
@@ -316,6 +327,7 @@ static void schedule_batch(const char *path, const char *password,
 		job->open_new = open_new;
 		job->page = pages[i];
 		job->scale = scale;
+		job->rotation = rotation;
 		job->want_sizes = want_sizes;
 		job->generation = generation;
 		job->revision = revision;
@@ -346,7 +358,8 @@ static void request_view(void *data)
 		if (!taos_viewer_has_page(&app.viewer, pages[i], scale))
 			pages[kept++] = pages[i];
 	if (kept > 0)
-		schedule_batch(NULL, NULL, pages, kept, scale, false, false);
+		schedule_batch(NULL, NULL, pages, kept, scale,
+			taos_viewer_rotation(&app.viewer), false, false);
 	free(pages);
 }
 
@@ -370,7 +383,8 @@ static void start_open(void)
 	 * returns the all-pages size table; the result handler then
 	 * re-requests the wanted pages at the live scale. */
 	int first_page = 0;
-	schedule_batch(path, pw, &first_page, 1, 0, true, true);
+	schedule_batch(path, pw, &first_page, 1, 0,
+		taos_viewer_rotation(&app.viewer), true, true);
 }
 
 static void on_open_clicked(atom_widget *w, void *data)
@@ -391,7 +405,8 @@ static void take_result(void)
 		return;
 	char status[512];
 	if (res->generation != app.generation ||
-		res->revision != taos_viewer_revision(&app.viewer)) {
+		res->revision != taos_viewer_revision(&app.viewer) ||
+		res->rotation != taos_viewer_rotation(&app.viewer)) {
 		/* Superseded while rendering: never display it. The
 		 * queued newer batch carries the current view. */
 	} else if (res->status == TAOS_OPEN_OK) {
@@ -500,7 +515,7 @@ static int screenshot(const char *out_path, const char *pdf_path,
 			if (!(scale > 0))
 				scale = nominal_fit_scale(pw, ph);
 			struct taos_image img = { 0 };
-			if (taos_document_render(doc, page, scale, &img,
+			if (taos_document_render(doc, page, scale, 0, &img,
 				    err, sizeof(err)))
 				taos_viewer_set_image(&v, &img, page, scale);
 			else

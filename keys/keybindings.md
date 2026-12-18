@@ -25,8 +25,11 @@ and, in a fit mode, refit against the target page.
 | `+` / `=` or keypad `+` | Zoom in (×1.25), centre point preserved |
 | `-` or keypad `-` | Zoom out (÷1.25), centre point preserved |
 | `0` | Fit page (against the current page) |
+| `R` | Rotate view 90 degrees clockwise (0/90/180/270, display only) |
 
 Mouse wheel over the canvas scrolls the stack vertically, across
 page boundaries (a horizontal-axis scroll event scrolls
 horizontally into oversized pages). The Prev/Next, Fit page, Fit
-width and Zoom -/+ buttons mirror these actions.
+width, Zoom -/+ and Rotate buttons mirror these actions. The
+zoom percentage shows the view rotation (for example `125%, 90°`)
+whenever it is not 0.
