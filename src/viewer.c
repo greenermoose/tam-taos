@@ -1,10 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Viewer widgets, view state, and the page canvas draw/input
- * callbacks. The viewer never renders pages itself: it tracks the
- * desired page/scale/scroll and asks main.c (through on_view) for a
- * worker render whenever that desire changes. */
+ * callbacks. Pages are one continuous vertical stack at a single
+ * scale; the viewer tracks the stack scroll offset and derives the
+ * current page from the viewport centre. It never renders pages
+ * itself: when the wanted pages or desired scale change it invokes
+ * on_view (main.c) and publishes returned images into slots. */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "viewer.h"
@@ -17,6 +20,9 @@
 /* Nominal canvas for fit before the first draw records a real one. */
 #define TAOS_NOMINAL_W 1000.0
 #define TAOS_NOMINAL_H 680.0
+/* Logical gap between stacked pages, in points (scales with zoom). */
+#define TAOS_PAGE_GAP_PT 12.0
+#define TAOS_PENDING_RGB ATOM_RGB(0x80, 0x80, 0x80)
 
 static double clamp_scale(double s)
 {
@@ -33,21 +39,148 @@ static bool scale_differs(double a, double b)
 	return d > 0.001 * (a > b ? a : b);
 }
 
-double taos_viewer_desired_scale(const struct taos_viewer *v)
+static int clamp_page(const struct taos_viewer *v, int page)
 {
-	if (v == NULL)
+	if (v->pages <= 0 || page < 0)
 		return 0;
-	if (v->mode == TAOS_ZOOM)
-		return clamp_scale(v->zoom_scale);
-	if (!(v->page_w_pt > 0) || !(v->page_h_pt > 0))
+	return page > v->pages - 1 ? v->pages - 1 : page;
+}
+
+static int page_dev_w(const struct taos_viewer *v, int page, double scale)
+{
+	return (int)ceil(v->page_ws[page] * scale);
+}
+
+static int page_dev_h(const struct taos_viewer *v, int page, double scale)
+{
+	return (int)ceil(v->page_hs[page] * scale);
+}
+
+static int page_dev_top(const struct taos_viewer *v, int page, double scale)
+{
+	return (int)llround(v->page_top_pt[page] * scale);
+}
+
+static int stack_dev_h(const struct taos_viewer *v, double scale)
+{
+	int last = v->pages - 1;
+	if (last < 0)
 		return 0;
-	double vw = v->view_w > 0 ? (double)v->view_w : TAOS_NOMINAL_W;
-	double vh = v->view_h > 0 ? (double)v->view_h : TAOS_NOMINAL_H;
-	if (v->mode == TAOS_FIT_WIDTH)
-		return clamp_scale(vw / v->page_w_pt);
-	double sx = vw / v->page_w_pt;
-	double sy = vh / v->page_h_pt;
-	return clamp_scale(sx < sy ? sx : sy);
+	return page_dev_top(v, last, scale) + page_dev_h(v, last, scale);
+}
+
+static void clamp_scroll(struct taos_viewer *v, double scale)
+{
+	if (scale > 0 && v->pages > 0) {
+		int max_y = stack_dev_h(v, scale) - v->view_h;
+		if (max_y < 0)
+			max_y = 0;
+		if (v->scroll_y > max_y)
+			v->scroll_y = max_y;
+	}
+	if (v->scroll_y < 0)
+		v->scroll_y = 0;
+	if (scale > 0 && v->pages > 0 && v->view_w > 0) {
+		int widest = 0;
+		for (int i = 0; i < v->pages; i++) {
+			int w = page_dev_w(v, i, scale);
+			if (w > widest)
+				widest = w;
+		}
+		int max_x = widest - v->view_w;
+		if (max_x < 0)
+			max_x = 0;
+		if (v->scroll_x > max_x)
+			v->scroll_x = max_x;
+	}
+	if (v->scroll_x < 0)
+		v->scroll_x = 0;
+}
+
+static bool page_intersects(const struct taos_viewer *v, int page,
+	double scale)
+{
+	int top = page_dev_top(v, page, scale);
+	int bottom = top + page_dev_h(v, page, scale);
+	if (v->view_h <= 0) {
+		int centre = v->scroll_y;
+		return centre >= top && centre < bottom;
+	}
+	return top < v->scroll_y + v->view_h && bottom > v->scroll_y;
+}
+
+/* First and last page intersecting the viewport at scale, or -1. */
+static void visible_range(const struct taos_viewer *v, double scale,
+	int *first, int *last)
+{
+	*first = *last = -1;
+	if (v->pages <= 0 || !(scale > 0))
+		return;
+	for (int i = 0; i < v->pages; i++) {
+		if (!page_intersects(v, i, scale))
+			continue;
+		if (*first < 0)
+			*first = i;
+		*last = i;
+	}
+}
+
+/* The current page is the one containing the viewport centre in
+ * stack coordinates; a centre in a gap belongs to the next page. */
+static void update_current_page(struct taos_viewer *v, double scale)
+{
+	if (v->pages <= 0 || !(scale > 0))
+		return;
+	double centre_pt = (v->scroll_y + v->view_h / 2.0) / scale;
+	for (int i = 0; i < v->pages; i++) {
+		double top = v->page_top_pt[i];
+		if (centre_pt < top) {
+			v->page = i;
+			return;
+		}
+		if (centre_pt < top + v->page_hs[i]) {
+			v->page = i;
+			return;
+		}
+	}
+	v->page = v->pages - 1;
+}
+
+static struct taos_slot *find_slot(const struct taos_viewer *v, int page,
+	double scale)
+{
+	for (int i = 0; i < TAOS_MAX_SLOTS; i++) {
+		const struct taos_slot *s = &v->slots[i];
+		if (s->page == page && s->image.px != NULL &&
+			!scale_differs(s->scale, scale))
+			return (struct taos_slot *)s;
+	}
+	return NULL;
+}
+
+/* Free slots at other scales or outside visible +/- 1 at scale.
+ * With no document, a lone page-0 slot (the pre-document fallback
+ * image) is kept. */
+static void prune_slots(struct taos_viewer *v, double scale)
+{
+	if (!(scale > 0))
+		return;
+	int first, last;
+	visible_range(v, scale, &first, &last);
+	if (v->pages <= 0)
+		return;
+	for (int i = 0; i < TAOS_MAX_SLOTS; i++) {
+		struct taos_slot *s = &v->slots[i];
+		if (s->page < 0)
+			continue;
+		bool keep = !scale_differs(s->scale, scale) && first >= 0 &&
+			s->page >= first - 1 && s->page <= last + 1;
+		if (!keep) {
+			taos_image_free(&s->image);
+			s->page = -1;
+			s->scale = 0;
+		}
+	}
 }
 
 static void sync_labels(struct taos_viewer *v)
@@ -72,28 +205,56 @@ static void sync_labels(struct taos_viewer *v)
 	}
 }
 
-/* Ask main.c for a render, unless this exact view was already
- * requested. A desired scale of 0 (page size unknown) never
- * notifies; the open result re-requests once sizes are known. */
+/* Ask main.c for renders when the visible range or scale changes.
+ * Slots for other scales/pages are pruned first so stale pixels
+ * can never be drawn. A desired scale of 0 (sizes unknown) never
+ * notifies; set_page_sizes plus the next size/scale event does. */
 static void notify_view(struct taos_viewer *v)
 {
-	if (v->on_view == NULL || v->pages <= 0)
+	if (v->pages <= 0)
 		return;
 	double s = taos_viewer_desired_scale(v);
 	if (s <= 0)
 		return;
-	if (v->notified_page == v->page && !scale_differs(s, v->notified_scale))
+	prune_slots(v, s);
+	int first, last;
+	visible_range(v, s, &first, &last);
+	if (v->notified_valid && v->notified_first == first &&
+		v->notified_last == last &&
+		!scale_differs(s, v->notified_scale))
 		return;
-	v->notified_page = v->page;
+	v->notified_valid = true;
+	v->notified_first = first;
+	v->notified_last = last;
 	v->notified_scale = s;
 	sync_labels(v);
-	v->on_view(v->view_data);
+	if (v->on_view != NULL)
+		v->on_view(v->view_data);
 }
 
 static void redraw(struct taos_viewer *v)
 {
 	if (v->canvas != NULL)
 		atom_canvas_redraw(v->canvas);
+}
+
+static void blit_image(struct atom_surface *s, const struct taos_image *img,
+	int ix, int iy, int cx0, int cy0, int cx1, int cy1)
+{
+	for (int y = 0; y < img->h; y++) {
+		int dy = iy + y;
+		if (dy < cy0 || dy >= cy1)
+			continue;
+		int dx0 = ix > cx0 ? ix : cx0;
+		int dend = ix + img->w < cx1 ? ix + img->w : cx1;
+		int n = dend - dx0;
+		if (n <= 0)
+			continue;
+		int x0 = dx0 - ix;
+		memcpy(s->px + (size_t)dy * (size_t)s->stride + (size_t)dx0,
+			img->px + (size_t)y * (size_t)img->stride + (size_t)x0,
+			(size_t)n * sizeof(uint32_t));
+	}
 }
 
 static void draw_canvas(atom_widget *canvas, struct atom_surface *s,
@@ -105,50 +266,86 @@ static void draw_canvas(atom_widget *canvas, struct atom_surface *s,
 	 * what makes a resize want a new scale. notify_view coalesces
 	 * repeats, and a re-render at the notified scale settles it. */
 	taos_viewer_set_view_size(v, area.w, area.h);
-	/* Backdrop, then the page image. Page pixels are opaque
-	 * (white-filled by the document module), so a plain copy is
-	 * correct; no blending is needed. */
+	/* Backdrop first. Page pixels are opaque (white-filled by the
+	 * document module), so a plain copy is correct. */
 	atom_draw_fill(s, area, ATOM_RGB(0x2b, 0x2b, 0x2b));
-	struct taos_image *img = &v->image;
-	if (img->px == NULL || img->w <= 0 || img->h <= 0)
-		return;
-	/* Centre when the image fits; otherwise show the scrolled
-	 * window into it, clamped so no backdrop shows past an edge. */
-	int max_x = img->w > area.w ? img->w - area.w : 0;
-	int max_y = img->h > area.h ? img->h - area.h : 0;
-	if (v->scroll_x > max_x)
-		v->scroll_x = max_x;
-	if (v->scroll_y > max_y)
-		v->scroll_y = max_y;
-	if (v->scroll_x < 0)
-		v->scroll_x = 0;
-	if (v->scroll_y < 0)
-		v->scroll_y = 0;
-	int ox = img->w <= area.w ? area.x + (area.w - img->w) / 2
-				  : area.x - v->scroll_x;
-	int oy = img->h <= area.h ? area.y + (area.h - img->h) / 2
-				  : area.y - v->scroll_y;
 	/* Clip to the canvas and to the surface itself: the compositor
-	 * may give a shorter or narrower configure than the canvas geom
-	 * (a 704-high window for a 680-high canvas at y=80), and writing
-	 * past s->h would fault. */
+	 * may give a shorter or narrower configure than the canvas geom,
+	 * and writing past s->h would fault. */
 	int vx0 = area.x > 0 ? area.x : 0;
 	int vy0 = area.y > 0 ? area.y : 0;
 	int vx1 = area.x + area.w < s->w ? area.x + area.w : s->w;
 	int vy1 = area.y + area.h < s->h ? area.y + area.h : s->h;
-	for (int y = 0; y < img->h; y++) {
-		int dy = oy + y;
-		if (dy < vy0 || dy >= vy1)
+	if (vx1 <= vx0 || vy1 <= vy0)
+		return;
+
+	if (v->pages <= 0) {
+		/* Pre-document fallback: any page-0 slot, centred. */
+		struct taos_slot *slot = NULL;
+		for (int i = 0; i < TAOS_MAX_SLOTS; i++)
+			if (v->slots[i].page == 0 &&
+				v->slots[i].image.px != NULL) {
+				slot = &v->slots[i];
+				break;
+			}
+		if (slot == NULL)
+			return;
+		const struct taos_image *img = &slot->image;
+		int max_x = img->w > area.w ? img->w - area.w : 0;
+		int max_y = img->h > area.h ? img->h - area.h : 0;
+		if (v->scroll_x > max_x)
+			v->scroll_x = max_x;
+		if (v->scroll_y > max_y)
+			v->scroll_y = max_y;
+		if (v->scroll_x < 0)
+			v->scroll_x = 0;
+		if (v->scroll_y < 0)
+			v->scroll_y = 0;
+		int ox = img->w <= area.w ? area.x + (area.w - img->w) / 2
+					  : area.x - v->scroll_x;
+		int oy = img->h <= area.h ? area.y + (area.h - img->h) / 2
+					  : area.y - v->scroll_y;
+		blit_image(s, img, ox, oy, vx0, vy0, vx1, vy1);
+		return;
+	}
+
+	double scale = taos_viewer_desired_scale(v);
+	if (scale <= 0)
+		return;
+	clamp_scroll(v, scale);
+	int before_page = v->page;
+	update_current_page(v, scale);
+	if (v->page != before_page)
+		sync_labels(v);
+
+	for (int i = 0; i < v->pages; i++) {
+		int pw = page_dev_w(v, i, scale);
+		int ph = page_dev_h(v, i, scale);
+		int px = area.x + (area.w - pw) / 2;
+		if (pw > area.w) {
+			int sx = v->scroll_x > pw - area.w ? pw - area.w
+							  : v->scroll_x;
+			px -= sx;
+		}
+		int py = area.y + page_dev_top(v, i, scale) - v->scroll_y;
+		int cx0 = px > vx0 ? px : vx0;
+		int cy0 = py > vy0 ? py : vy0;
+		int cx1 = px + pw < vx1 ? px + pw : vx1;
+		int cy1 = py + ph < vy1 ? py + ph : vy1;
+		if (cx1 <= cx0 || cy1 <= cy0)
 			continue;
-		int dx0 = ox > vx0 ? ox : vx0;
-		int dend = ox + img->w < vx1 ? ox + img->w : vx1;
-		int n = dend - dx0;
-		if (n <= 0)
+		struct taos_slot *slot = find_slot(v, i, scale);
+		if (slot == NULL) {
+			/* Pending page: blank rectangle, never stale. */
+			struct atom_rect r = { cx0, cy0, cx1 - cx0,
+				cy1 - cy0 };
+			atom_draw_fill(s, r, TAOS_PENDING_RGB);
 			continue;
-		int x0 = dx0 - ox;
-		memcpy(s->px + (size_t)dy * (size_t)s->stride + (size_t)dx0,
-			img->px + (size_t)y * (size_t)img->stride + (size_t)x0,
-			(size_t)n * sizeof(uint32_t));
+		}
+		const struct taos_image *img = &slot->image;
+		int ix = px + (pw - img->w) / 2;
+		int iy = py + (ph - img->h) / 2;
+		blit_image(s, img, ix, iy, cx0, cy0, cx1, cy1);
 	}
 }
 
@@ -214,10 +411,10 @@ void taos_viewer_build(struct taos_viewer *v, atom_widget *win,
 	taos_view_cb on_view, void *view_data)
 {
 	memset(v, 0, sizeof(*v));
+	for (int i = 0; i < TAOS_MAX_SLOTS; i++)
+		v->slots[i].page = -1;
 	v->mode = TAOS_FIT_PAGE;
 	v->zoom_scale = 1.0;
-	v->rendered_page = -1;
-	v->notified_page = -1;
 	v->on_view = on_view;
 	v->view_data = view_data;
 	atom_widget *box = atom_box_add(win, ATOM_VERTICAL);
@@ -269,12 +466,26 @@ void taos_viewer_build(struct taos_viewer *v, atom_widget *win,
 	sync_labels(v);
 }
 
+static void clear_slots(struct taos_viewer *v)
+{
+	for (int i = 0; i < TAOS_MAX_SLOTS; i++) {
+		taos_image_free(&v->slots[i].image);
+		v->slots[i].page = -1;
+		v->slots[i].scale = 0;
+	}
+}
+
 void taos_viewer_free(struct taos_viewer *v)
 {
 	if (v == NULL)
 		return;
-	taos_image_free(&v->image);
+	clear_slots(v);
+	free(v->page_ws);
+	free(v->page_hs);
+	free(v->page_top_pt);
 	memset(v, 0, sizeof(*v));
+	for (int i = 0; i < TAOS_MAX_SLOTS; i++)
+		v->slots[i].page = -1;
 }
 
 void taos_viewer_set_image(struct taos_viewer *v, struct taos_image *img,
@@ -282,14 +493,51 @@ void taos_viewer_set_image(struct taos_viewer *v, struct taos_image *img,
 {
 	if (v == NULL || img == NULL)
 		return;
-	taos_image_free(&v->image);
-	v->image = *img;
+	struct taos_slot *slot = find_slot(v, page, scale);
+	if (slot == NULL) {
+		for (int i = 0; i < TAOS_MAX_SLOTS && slot == NULL; i++)
+			if (v->slots[i].page == page && v->slots[i].image.px != NULL)
+				slot = &v->slots[i];
+	}
+	if (slot == NULL) {
+		for (int i = 0; i < TAOS_MAX_SLOTS && slot == NULL; i++)
+			if (v->slots[i].page < 0)
+				slot = &v->slots[i];
+	}
+	if (slot == NULL) {
+		/* Full: evict the slot farthest from this page (other
+		 * scales first), never the page being installed. */
+		int victim = -1, victim_dist = -1;
+		for (int i = 0; i < TAOS_MAX_SLOTS; i++) {
+			int d = v->slots[i].page - page;
+			if (d < 0)
+				d = -d;
+			if (scale_differs(v->slots[i].scale, scale))
+				d += 1000;
+			if (d > victim_dist) {
+				victim_dist = d;
+				victim = i;
+			}
+		}
+		slot = &v->slots[victim];
+	}
+	taos_image_free(&slot->image);
+	slot->image = *img;
 	memset(img, 0, sizeof(*img));
-	v->page = page;
-	v->rendered_page = page;
-	v->rendered_scale = scale;
+	slot->page = page;
+	slot->scale = scale;
+	/* Retain only this scale's visible +/- 1 window. */
+	prune_slots(v, scale);
 	sync_labels(v);
 	redraw(v);
+}
+
+bool taos_viewer_has_page(const struct taos_viewer *v, int page,
+	double scale)
+{
+	if (v == NULL)
+		return false;
+	return find_slot(v, page, scale) != NULL;
 }
 
 void taos_viewer_set_status(struct taos_viewer *v, const char *text)
@@ -318,38 +566,66 @@ void taos_viewer_reset_view(struct taos_viewer *v)
 {
 	if (v == NULL)
 		return;
+	clear_slots(v);
+	free(v->page_ws);
+	free(v->page_hs);
+	free(v->page_top_pt);
+	v->page_ws = v->page_hs = v->page_top_pt = NULL;
 	v->pages = 0;
 	v->page = 0;
-	v->page_w_pt = v->page_h_pt = 0;
+	v->fit_ref = 0;
 	v->mode = TAOS_FIT_PAGE;
 	v->scroll_x = v->scroll_y = 0;
-	v->rendered_page = -1;
-	v->rendered_scale = 0;
-	v->notified_page = -1;
+	v->notified_valid = false;
+	v->notified_first = v->notified_last = -1;
 	v->notified_scale = 0;
 	sync_labels(v);
 }
 
-void taos_viewer_set_document(struct taos_viewer *v, int pages)
+void taos_viewer_set_page_sizes(struct taos_viewer *v, int pages,
+	const double *widths_pt, const double *heights_pt)
 {
 	if (v == NULL)
 		return;
-	v->pages = pages > 0 ? pages : 0;
-	if (v->pages == 0)
-		v->page = 0;
-	else if (v->page > v->pages - 1)
-		v->page = v->pages - 1;
-	if (v->page < 0)
-		v->page = 0;
-	sync_labels(v);
-}
-
-void taos_viewer_set_page_size(struct taos_viewer *v, double w_pt, double h_pt)
-{
-	if (v == NULL)
-		return;
-	v->page_w_pt = w_pt;
-	v->page_h_pt = h_pt;
+	clear_slots(v);
+	free(v->page_ws);
+	free(v->page_hs);
+	free(v->page_top_pt);
+	v->page_ws = v->page_hs = v->page_top_pt = NULL;
+	v->pages = 0;
+	v->page = 0;
+	v->fit_ref = 0;
+	v->scroll_x = v->scroll_y = 0;
+	v->notified_valid = false;
+	v->notified_first = v->notified_last = -1;
+	v->notified_scale = 0;
+	if (pages > 0 && widths_pt != NULL && heights_pt != NULL) {
+		bool ok = true;
+		for (int i = 0; i < pages; i++)
+			if (!(widths_pt[i] > 0) || !(heights_pt[i] > 0))
+				ok = false;
+		if (ok) {
+			v->page_ws = malloc((size_t)pages * sizeof(double));
+			v->page_hs = malloc((size_t)pages * sizeof(double));
+			v->page_top_pt = malloc((size_t)pages * sizeof(double));
+			if (v->page_ws != NULL && v->page_hs != NULL &&
+				v->page_top_pt != NULL) {
+				double top = 0;
+				for (int i = 0; i < pages; i++) {
+					v->page_ws[i] = widths_pt[i];
+					v->page_hs[i] = heights_pt[i];
+					v->page_top_pt[i] = top;
+					top += heights_pt[i] + TAOS_PAGE_GAP_PT;
+				}
+				v->pages = pages;
+			} else {
+				free(v->page_ws);
+				free(v->page_hs);
+				free(v->page_top_pt);
+				v->page_ws = v->page_hs = v->page_top_pt = NULL;
+			}
+		}
+	}
 	sync_labels(v);
 }
 
@@ -358,18 +634,87 @@ int taos_viewer_page(const struct taos_viewer *v)
 	return v != NULL ? v->page : 0;
 }
 
+double taos_viewer_desired_scale(const struct taos_viewer *v)
+{
+	if (v == NULL)
+		return 0;
+	if (v->mode == TAOS_ZOOM)
+		return clamp_scale(v->zoom_scale);
+	if (v->pages <= 0)
+		return 0;
+	int ref = clamp_page(v, v->fit_ref);
+	double pw = v->page_ws[ref], ph = v->page_hs[ref];
+	if (!(pw > 0) || !(ph > 0))
+		return 0;
+	double vw = v->view_w > 0 ? (double)v->view_w : TAOS_NOMINAL_W;
+	double vh = v->view_h > 0 ? (double)v->view_h : TAOS_NOMINAL_H;
+	if (v->mode == TAOS_FIT_WIDTH)
+		return clamp_scale(vw / pw);
+	double sx = vw / pw;
+	double sy = vh / ph;
+	return clamp_scale(sx < sy ? sx : sy);
+}
+
+int taos_viewer_wanted_pages(const struct taos_viewer *v, int *out,
+	int max, double *scale_out)
+{
+	double scale = taos_viewer_desired_scale(v);
+	if (scale_out != NULL)
+		*scale_out = scale;
+	if (v == NULL || v->pages <= 0 || scale <= 0)
+		return 0;
+	int first, last;
+	visible_range(v, scale, &first, &last);
+	if (first < 0) {
+		first = last = clamp_page(v, v->page);
+	}
+	int count = (last - first + 1) + (first > 0 ? 1 : 0) +
+		(last < v->pages - 1 ? 1 : 0);
+	if (out != NULL && max > 0) {
+		int n = 0;
+		for (int i = first; i <= last && n < max; i++)
+			out[n++] = i;
+		if (first > 0 && n < max)
+			out[n++] = first - 1;
+		if (last < v->pages - 1 && n < max)
+			out[n++] = last + 1;
+	}
+	return count;
+}
+
+/* Centre stack point in points at the viewer's current scale. */
+static double centre_pt(const struct taos_viewer *v, double scale)
+{
+	return (v->scroll_y + v->view_h / 2.0) / scale;
+}
+
+static void apply_centre_pt(struct taos_viewer *v, double centre,
+	double scale)
+{
+	v->scroll_y = (int)llround(centre * scale - v->view_h / 2.0);
+	clamp_scroll(v, scale);
+	update_current_page(v, scale);
+}
+
 void taos_viewer_goto_page(struct taos_viewer *v, int page)
 {
 	if (v == NULL || v->pages <= 0)
 		return;
-	if (page < 0)
-		page = 0;
-	if (page > v->pages - 1)
-		page = v->pages - 1;
-	if (page == v->page && v->rendered_page == page)
+	int target = clamp_page(v, page);
+	v->fit_ref = target;
+	double scale = taos_viewer_desired_scale(v);
+	if (scale > 0 && target == v->page &&
+		v->scroll_y == page_dev_top(v, target, scale)) {
+		notify_view(v);
 		return;
-	v->page = page;
-	v->scroll_x = v->scroll_y = 0;
+	}
+	v->page = target;
+	v->scroll_x = 0;
+	v->scroll_y = scale > 0 ? page_dev_top(v, target, scale) : 0;
+	if (scale > 0) {
+		clamp_scroll(v, scale);
+		update_current_page(v, scale);
+	}
 	notify_view(v);
 	redraw(v);
 }
@@ -380,17 +725,18 @@ void taos_viewer_set_fit_mode(struct taos_viewer *v, enum taos_fit_mode mode)
 		return;
 	if (mode == TAOS_ZOOM)
 		mode = TAOS_FIT_PAGE;
-	if (v->mode == mode && v->rendered_page == v->page)
-		return;
 	double before = taos_viewer_desired_scale(v);
+	double centre = before > 0 ? centre_pt(v, before) : 0;
 	v->mode = mode;
+	v->fit_ref = clamp_page(v, v->page);
 	double after = taos_viewer_desired_scale(v);
-	/* Keep the same content point roughly under the scroll
-	 * origin when the scale changes. */
 	if (before > 0 && after > 0 && scale_differs(before, after)) {
 		double r = after / before;
 		v->scroll_x = (int)(v->scroll_x * r);
-		v->scroll_y = (int)(v->scroll_y * r);
+		apply_centre_pt(v, centre, after);
+	} else if (after > 0) {
+		clamp_scroll(v, after);
+		update_current_page(v, after);
 	}
 	notify_view(v);
 	redraw(v);
@@ -403,15 +749,15 @@ void taos_viewer_zoom_step(struct taos_viewer *v, int steps)
 	double base = taos_viewer_desired_scale(v);
 	if (!(base > 0))
 		base = v->zoom_scale > 0 ? v->zoom_scale : 1.0;
-	double s = base * pow(TAOS_ZOOM_FACTOR, (double)steps);
-	s = clamp_scale(s);
+	double s = clamp_scale(base * pow(TAOS_ZOOM_FACTOR, (double)steps));
 	if (v->mode == TAOS_ZOOM && !scale_differs(s, v->zoom_scale))
 		return;
-	double r = s / base;
+	double centre = centre_pt(v, base);
 	v->mode = TAOS_ZOOM;
 	v->zoom_scale = s;
-	v->scroll_x = (int)(v->scroll_x * r);
-	v->scroll_y = (int)(v->scroll_y * r);
+	if (base > 0)
+		v->scroll_x = (int)(v->scroll_x * (s / base));
+	apply_centre_pt(v, centre, s);
 	notify_view(v);
 	redraw(v);
 }
@@ -422,10 +768,18 @@ void taos_viewer_scroll_by(struct taos_viewer *v, int dx, int dy)
 		return;
 	v->scroll_x += dx;
 	v->scroll_y += dy;
-	if (v->scroll_x < 0)
-		v->scroll_x = 0;
-	if (v->scroll_y < 0)
-		v->scroll_y = 0;
+	double scale = taos_viewer_desired_scale(v);
+	if (scale > 0 && v->pages > 0) {
+		clamp_scroll(v, scale);
+		update_current_page(v, scale);
+	} else {
+		if (v->scroll_x < 0)
+			v->scroll_x = 0;
+		if (v->scroll_y < 0)
+			v->scroll_y = 0;
+	}
+	sync_labels(v);
+	notify_view(v);
 	redraw(v);
 }
 
@@ -437,11 +791,19 @@ void taos_viewer_set_view_size(struct taos_viewer *v, int w, int h)
 		sync_labels(v);
 		return;
 	}
+	double before = taos_viewer_desired_scale(v);
+	double centre = before > 0 ? centre_pt(v, before) : 0;
 	v->view_w = w;
 	v->view_h = h;
+	double after = taos_viewer_desired_scale(v);
+	if (before > 0 && after > 0 && scale_differs(before, after)) {
+		apply_centre_pt(v, centre, after);
+	} else if (after > 0 && v->pages > 0) {
+		clamp_scroll(v, after);
+		update_current_page(v, after);
+	}
 	sync_labels(v);
-	if (v->mode != TAOS_ZOOM)
-		notify_view(v);
+	notify_view(v);
 }
 
 bool taos_viewer_key(struct taos_viewer *v, uint32_t key, unsigned mods)
@@ -486,4 +848,3 @@ bool taos_viewer_key(struct taos_viewer *v, uint32_t key, unsigned mods)
 		return false;
 	}
 }
-

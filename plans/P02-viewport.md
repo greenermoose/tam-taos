@@ -1,7 +1,8 @@
 # P02 — Reading and navigation
 
 - **Status:** In progress (target 0.2.0; 0.1.1 = W5 live fit-page/
-  fit-width, single-page navigation and zoom)
+  fit-width, single-page navigation and zoom; 0.1.2 = W8 continuous
+  scrolling across pages)
 - **Phase:** PH02
 
 ## Goal
@@ -32,6 +33,21 @@ Make normal long-document reading responsive.
   queued slot and stale results are discarded. Live fit derives the
   scale from the canvas draw area (device pixels) and re-renders at
   that scale rather than scaling cached pixels.
+- 2026-12-18 (W8): continuous scrolling landed as 0.1.2. Pages are
+  one vertical stack at a single scale (12pt logical gap, each page
+  centred horizontally); the current page is the one at the viewport
+  centre, and fit modes size against a reference page (set by page
+  jumps and Fit clicks) so scrolling to a differently sized page
+  does not refit. Wheel/arrow scrolling crosses boundaries; page
+  jumps align the page top. Zoom, fit changes and resizes preserve
+  the centre stack point. The first job of an open returns
+  all-page sizes (`taos_document_page_sizes`); wanted pages
+  (visible, then previous, then next) run as one-generation batches
+  through the worker queue, already-rendered pages filtered out.
+  Interim retention is count-bounded slots (visible +/- 1, cap 8);
+  pending pages draw blank grey, never stale pixels. The
+  byte-accounted cache (which also removes reopen-per-job),
+  rotation and tiling follow in that order.
 
 ## Acceptance
 

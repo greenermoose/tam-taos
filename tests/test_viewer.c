@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Offscreen window test: the viewer canvas shows the published page
- * image (a solid red block here) and the status line can be set.
- * Runs without a compositor through atom_win_offscreen. */
+/* Offscreen window test: continuous scrolling over a stack of mixed
+ * page sizes. The canvas shows published page images in stack order,
+ * pending pages draw blank (never a stale colour), the current page
+ * follows the viewport centre, and retained slots stay within the
+ * visible pages plus one neighbour on each side. Runs without a
+ * compositor through atom_win_offscreen. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,6 +42,25 @@ static bool surface_has_color(const struct atom_surface *s, uint32_t rgb)
 	return false;
 }
 
+static struct taos_image solid_image(int w, int h, uint32_t argb)
+{
+	struct taos_image img = { 0 };
+	img.w = w;
+	img.h = h;
+	img.stride = w;
+	img.px = malloc((size_t)w * (size_t)h * sizeof(uint32_t));
+	if (img.px != NULL)
+		for (int i = 0; i < w * h; i++)
+			img.px[i] = argb;
+	return img;
+}
+
+/* Three mixed pages: 612x792, 792x612, 306x396 points. At scale 1.0
+ * with the 12pt gap the stack tops are 0, 804 and 1428 device px and
+ * the full stack is 1824 px high. */
+static const double PAGE_WS[3] = { 612, 792, 306 };
+static const double PAGE_HS[3] = { 792, 612, 396 };
+
 int main(void)
 {
 	if (atom_init() != 0) {
@@ -53,37 +75,18 @@ int main(void)
 		&view_requests);
 	CHECK(v.canvas != NULL && v.status != NULL);
 
-	/* No image yet: the canvas backdrop is drawn, no red. */
+	/* No document and no image yet: backdrop only, no red. */
 	const struct atom_surface *s = atom_win_render(win);
 	CHECK(s != NULL);
 	CHECK(!surface_has_color(s, 0xc01020u));
 
-	/* Publish a 120x80 red image; it must appear in the render. */
-	struct taos_image img = { 0 };
-	img.w = 120;
-	img.h = 80;
-	img.stride = 120;
-	img.px = malloc((size_t)img.w * (size_t)img.h * sizeof(uint32_t));
-	CHECK(img.px != NULL);
-	for (int i = 0; i < img.w * img.h; i++)
-		img.px[i] = 0xffc01020u;
-	taos_viewer_set_image(&v, &img, 0, 1.0);
-	CHECK(img.px == NULL); /* ownership moved */
-	s = atom_win_render(win);
-	CHECK(s != NULL);
-	CHECK(surface_has_color(s, 0xc01020u));
-
-	/* Status text round-trips through the label. */
-	taos_viewer_set_status(&v, "page 1 of 1");
-	CHECK(atom_label_text_get(v.status) != NULL &&
-		strcmp(atom_label_text_get(v.status), "page 1 of 1") == 0);
-
-	/* View state: fit scale follows the canvas size, navigation
-	 * and zoom notify exactly when the desired view changes.
-	 * Counts are compared as increments because a real draw may
-	 * also record a canvas size and notify. */
-	taos_viewer_set_document(&v, 3);
-	taos_viewer_set_page_size(&v, 612, 792);
+	/* Install the 3-page document and a 612x792 canvas: fit-page
+	 * scale for page 1 is exactly 1.0. Pin zoom at 1.0 for the
+	 * first render so the real offscreen canvas size recording
+	 * cannot change the scale under the published image. */
+	v.mode = TAOS_ZOOM;
+	v.zoom_scale = 1.0;
+	taos_viewer_set_page_sizes(&v, 3, PAGE_WS, PAGE_HS);
 	int before = view_requests;
 	taos_viewer_set_view_size(&v, 612, 792);
 	double ds = taos_viewer_desired_scale(&v);
@@ -92,48 +95,140 @@ int main(void)
 	before = view_requests;
 	taos_viewer_set_view_size(&v, 612, 792);
 	CHECK(view_requests == before); /* same size: coalesced */
-	taos_viewer_set_view_size(&v, 306, 396);
-	ds = taos_viewer_desired_scale(&v);
-	CHECK(ds > 0.49 && ds < 0.51); /* fit-page at half size */
-	CHECK(view_requests > before);
 
+	/* Publish a small red image for page 1 at scale 1.0; centred
+	 * in its page rectangle it must appear in the render. */
+	struct taos_image red = solid_image(120, 200, 0xffc01020u);
+	CHECK(red.px != NULL);
+	taos_viewer_set_image(&v, &red, 0, 1.0);
+	CHECK(red.px == NULL); /* ownership moved */
+	CHECK(taos_viewer_has_page(&v, 0, 1.0));
+	CHECK(!taos_viewer_has_page(&v, 1, 1.0));
+	s = atom_win_render(win);
+	CHECK(s != NULL);
+	CHECK(surface_has_color(s, 0xc01020u));
+	/* A real draw records the offscreen canvas size; restore the
+	 * known 612x792 viewport for the exact checks below. */
+	taos_viewer_set_view_size(&v, 612, 792);
+	taos_viewer_set_fit_mode(&v, TAOS_FIT_WIDTH);
+	ds = taos_viewer_desired_scale(&v);
+	CHECK(ds > 0.99 && ds < 1.01); /* fit-width of page 1 */
+
+	/* Status text round-trips through the label. */
+	taos_viewer_set_status(&v, "page 1 of 3");
+	CHECK(atom_label_text_get(v.status) != NULL &&
+		strcmp(atom_label_text_get(v.status), "page 1 of 3") == 0);
+
+	/* Wanted set at the top: visible page 1 plus neighbour page 2,
+	 * visible first. */
+	int wanted[8];
+	double wscale = 0;
+	int nw = taos_viewer_wanted_pages(&v, wanted, 8, &wscale);
+	CHECK(nw == 2 && wanted[0] == 0 && wanted[1] == 1);
+	CHECK(wscale > 0.99 && wscale < 1.01);
+	CHECK(taos_viewer_wanted_pages(&v, NULL, 0, NULL) == 2);
+
+	/* Retention: page 3 is outside visible(1) +/- 1 at scroll 0,
+	 * so publishing it does not retain it. */
+	struct taos_image blue = solid_image(50, 50, 0xff2040c0u);
+	CHECK(blue.px != NULL);
+	taos_viewer_set_image(&v, &blue, 2, 1.0);
+	CHECK(!taos_viewer_has_page(&v, 2, 1.0));
+	CHECK(taos_viewer_has_page(&v, 0, 1.0)); /* page 1 kept */
+
+	/* Navigation still jumps by page and clamps. */
 	taos_viewer_goto_page(&v, 1);
 	CHECK(taos_viewer_page(&v) == 1);
+	/* Fit-width refits against page 2 (612/792): its stack top
+	 * (804pt) would land at 621 device px, clamped to
+	 * stack_h - view_h = 1409 - 792 = 617 at that scale. */
+	CHECK(v.scroll_y == 617);
 	taos_viewer_goto_page(&v, 99); /* clamped to the last page */
 	CHECK(taos_viewer_page(&v) == 2);
 	CHECK(taos_viewer_key(&v, ATOM_KEY_PAGEUP, 0));
 	CHECK(taos_viewer_page(&v) == 1);
-	CHECK(taos_viewer_key(&v, ATOM_KEY_EQUAL, 0)); /* zoom in */
+	/* Zoom from fit-width of page 2: fit scale 612/792, x1.25. */
+	CHECK(taos_viewer_key(&v, ATOM_KEY_EQUAL, 0));
 	CHECK(v.mode == TAOS_ZOOM);
 	ds = taos_viewer_desired_scale(&v);
-	CHECK(ds > 0.62 && ds < 0.63); /* 0.5 fit x 1.25 */
+	CHECK(ds > 0.96 && ds < 0.97);
 	CHECK(taos_viewer_key(&v, ATOM_KEY_0, 0)); /* fit page again */
 	CHECK(v.mode == TAOS_FIT_PAGE);
 	CHECK(!taos_viewer_key(&v, ATOM_KEY_F5, 0));
 
-	/* Scrolling clamps at draw time to the image bounds. */
-	struct taos_image big = { 0 };
-	big.w = 800;
-	big.h = 600;
-	big.stride = 800;
-	big.px = malloc((size_t)big.w * (size_t)big.h * sizeof(uint32_t));
-	CHECK(big.px != NULL);
-	for (int i = 0; i < big.w * big.h; i++)
-		big.px[i] = 0xff20c010u;
-	taos_viewer_set_image(&v, &big, taos_viewer_page(&v), 0.5);
-	CHECK(big.px == NULL);
-	taos_viewer_scroll_by(&v, 100000, 100000);
-	CHECK(atom_win_render(win) != NULL);
-	CHECK(v.view_w > 0 && v.scroll_x == 800 - v.view_w);
-	CHECK(v.view_h > 0 && v.scroll_y == 600 - v.view_h);
-	CHECK(surface_has_color(atom_win_render(win), 0x20c010u));
-
-	/* Changing page resets the scroll offsets. */
+	/* Back to fit-width at the top for exact stack arithmetic. */
 	taos_viewer_goto_page(&v, 0);
-	CHECK(v.scroll_x == 0 && v.scroll_y == 0);
+	taos_viewer_set_fit_mode(&v, TAOS_FIT_WIDTH);
+	ds = taos_viewer_desired_scale(&v);
+	CHECK(ds > 0.99 && ds < 1.01);
+	CHECK(v.scroll_y == 0 && taos_viewer_page(&v) == 0);
+
+	/* Continuous scroll: viewport centre 800+396=1196 pt lies in
+	 * page 2 (804..1416), so the current page follows the scroll
+	 * across the boundary with no page-turn action. */
+	taos_viewer_scroll_by(&v, 0, 800);
+	CHECK(taos_viewer_page(&v) == 1);
+	/* Wanted at scroll 800: visible pages 2 and 3 first, then the
+	 * previous neighbour page 1. */
+	nw = taos_viewer_wanted_pages(&v, wanted, 8, &wscale);
+	CHECK(nw == 3 && wanted[0] == 1 && wanted[1] == 2 &&
+		wanted[2] == 0);
+
+	/* Scrolling past the end clamps to stack_h - view_h
+	 * (1824 - 792) and the centre lands on page 3. */
+	taos_viewer_scroll_by(&v, 0, 100000);
+	CHECK(v.scroll_y == 1032);
+	CHECK(taos_viewer_page(&v) == 2);
+	taos_viewer_scroll_by(&v, 0, -100000);
+	CHECK(v.scroll_y == 0);
+	CHECK(taos_viewer_page(&v) == 0);
+
+	/* Zoom preserves the centre content point: at scroll 0 the
+	 * centre is 396pt; zooming x1.25 moves the top to
+	 * 396*1.25 - 396 = 99 device px. */
+	taos_viewer_zoom_step(&v, 1);
+	CHECK(v.mode == TAOS_ZOOM);
+	CHECK(v.scroll_y >= 97 && v.scroll_y <= 101);
+	CHECK(taos_viewer_page(&v) == 0);
+	taos_viewer_zoom_step(&v, -1);
+
+	/* Horizontal scroll clamps to the widest page (792pt) minus
+	 * the viewport width (792 - 612 = 180 at scale 1.0). A later
+	 * real draw may resize the viewport and rescale the fit, so
+	 * after rendering only the invariant is checked. */
+	taos_viewer_set_fit_mode(&v, TAOS_FIT_WIDTH);
+	taos_viewer_scroll_by(&v, 100000, 0);
+	CHECK(v.scroll_x == 180);
+	CHECK(atom_win_render(win) != NULL);
+	{
+		double rs = taos_viewer_desired_scale(&v);
+		int expect_x = (int)(792.0 * rs + 0.999) - v.view_w;
+		if (expect_x < 0)
+			expect_x = 0;
+		CHECK(v.scroll_x >= 0 && v.scroll_x <= expect_x);
+	}
+	/* Changing page resets both scroll offsets. */
+	taos_viewer_goto_page(&v, 0);
+	CHECK(v.scroll_x == 0);
+
+	/* Pending pages draw blank, never stale: with only page 1
+	 * (red) published, scroll page 2 to the top and render; its
+	 * blank rectangle (0x808080) is present, page 1's red is off
+	 * the top, and no stale colour appears. */
+	taos_viewer_set_view_size(&v, 612, 792);
+	taos_viewer_goto_page(&v, 0);
+	taos_viewer_set_fit_mode(&v, TAOS_FIT_WIDTH);
+	struct taos_image red2 = solid_image(120, 80, 0xffc01020u);
+	CHECK(red2.px != NULL);
+	taos_viewer_set_image(&v, &red2, 0, 1.0);
+	taos_viewer_scroll_by(&v, 0, 804); /* page 2 at the top */
+	s = atom_win_render(win);
+	CHECK(s != NULL);
+	CHECK(surface_has_color(s, 0x808080u)); /* pending page 2 */
+	CHECK(!surface_has_color(s, 0xc01020u)); /* page 1 off the top */
+	CHECK(!surface_has_color(s, 0x2040c0u)); /* no stale blue */
 
 	taos_viewer_free(&v);
-	CHECK(v.image.px == NULL);
 	atom_shutdown();
 	if (failures == 0)
 		printf("test_viewer: ok\n");

@@ -1,56 +1,69 @@
 WHATNOW
 
-What tam-taos is doing now and what comes next. Read this first; revise
-it at the end of every session (work/README-work).
+What tam-taos is doing now and what comes next. Read this first;
+revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-18, with W7
+Updated: 2026-12-18, with W8
 
 STATE
 
-  Version 0.1.1 on dev (interim PH02 milestone; PH01 accepted at
-  0.1.0 in W5). PH02 is in progress toward 0.2.0 (W5): the viewer shows one
-  page at a time fitted live to the window (fit-page/fit-width),
-  with Prev/Next, Home/End, zoom steps, and wheel/arrow
-  scrolling inside a zoomed page. Worker jobs carry page, scale
-  and a generation and reopen the document per render; view
-  changes while busy are latest-wins with one queued slot, and
-  stale results are discarded. The playpen writer experiment is
-  unchanged and still passes. A dev build is installed to the
-  local prefix. See ROADMAP.md and plans/P02-viewport.md.
+  Version 0.1.2 on dev (interim PH02 milestone; PH01 accepted at
+  0.1.0 in W5, 0.1.1 in W5). PH02 is in progress toward 0.2.0:
+  all pages form one continuous stack at a single scale (12pt
+  logical gap, centred horizontally in W8). Wheel and arrow
+  scrolling cross page boundaries; the current page is the one
+  at the viewport centre. Fit modes size against a reference
+  page (page jumps and Fit clicks), so scrolling to a differently
+  sized page does not refit. Zoom, fit changes and resizes
+  preserve the centre stack point. The worker returns all page
+  sizes on open and renders wanted batches (visible, then
+  previous, then next) one job at a time; already retained pages
+  are filtered out and stale generations discarded. Retention is
+  interim: up to 8 slots keyed by page and scale, pruned to
+  visible +/- 1; pending pages draw blank grey. The worker still
+  reopens the document per job. See ROADMAP.md and
+  plans/P02-viewport.md.
 
 NEXT
 
-  1. Fred tries the PH02 increment (WAITING FOR FRED). Judge
-     especially: refit sharpness on resize, page-turn feel
-     (reopen per job), zoom/scroll behaviour.
-  2. Next PH02 slices: continuous scrolling across pages, then
-     the bounded byte-accounted page cache (which also removes
-     reopen-per-job); rotation and tiling after. The 1,000-page
-     and fractional-scale acceptance checks close PH02.
+  1. Fred tries the continuous-scrolling increment (WAITING FOR
+     FRED). Judge especially: boundary-crossing feel with
+     reopen-per-job renders, blank pending pages while scrolling
+     fast, zoom/resize anchoring, mixed-size pages.
+  2. Next PH02 slice: the bounded byte-accounted page cache
+     (keys: document revision, page, scale, rotation; worker
+     owns its document, removing reopen-per-job). Rotation and
+     tiling after. The 1,000-page and fractional-scale
+     acceptance checks close PH02 at 0.2.0.
 
 WAITING FOR FRED
 
   Try the graphical build: tam-taos on
-  tests/fixtures/multi.pdf (3 pages, mixed sizes). Resize the
-  window (page refits sharply), step pages with Prev/Next and
-  PageUp/PageDown, zoom with Zoom +/- or +/-, scroll a zoomed
-  page with the wheel, fit again with Fit page or 0. Password
-  and error paths from PH01 still apply (password.pdf password
-  in tests/test_document.c). Undo: make uninstall in this repo.
+  tests/fixtures/multi.pdf (3 pages, mixed sizes) and
+  tests/fixtures/long.pdf (24 pages). Scroll with the wheel or
+  Up/Down across page boundaries (the page label follows the
+  viewport centre), jump with Prev/Next and PageUp/PageDown,
+  zoom with Zoom +/- or +/- keeping the centre point, resize
+  in Fit page/Fit width. Password and error paths from PH01
+  still apply (password.pdf password in tests/test_document.c).
+  Undo: make uninstall in this repo.
 
 WATCH OUT
 
   The dependency list is fixed (arch/dependencies.md). Versions:
-  bump the patch for each landed interim milestone (0.1.1, 0.1.2,
-  ... toward 0.2.0; likewise 0.2.1, 0.2.2, ... toward 0.3.0, and
-  every later series); a phase acceptance bumps the minor. The top
-  box in src/viewer.c must keep atom_expand(box, 1, 1): without
-  it the box and canvas stay at natural height and the canvas
-  collapses to its 320x200 floor (a canvas measure is zero in
-  tam-atom). Live fit re-renders at the new scale; do not
-  blit-scale cached pixels instead. Results are generation-
-  checked in take_result; keep new view requests going through
-  schedule_view so latest-wins and stale-discard hold. The
-  playpen experiment is evidence, not the writer (limits in
-  plans/P01-foundation.md). Tests that bind Wayland sockets
-  (the headless check) must run outside the agent sandbox.
+  bump the patch for each landed interim milestone (0.1.1,
+  0.1.2, ... toward 0.2.0; likewise 0.2.1, 0.2.2, ... toward
+  0.3.0, and every later series); a phase acceptance bumps the
+  minor. The top box in src/viewer.c must keep atom_expand(box,
+  1, 1): without it the box and canvas stay at natural height
+  and the canvas collapses to its 320x200 floor (a canvas
+  measure is zero in tam-atom). Live fit re-renders at the new
+  scale; do not blit-scale cached pixels instead. Results are
+  generation-checked in take_result; keep new view requests
+  going through schedule_batch so latest-wins and stale-discard
+  hold. Fit scale follows fit_ref, never the centre page, while
+  scrolling; slots prune to the desired scale in notify_view
+  and to visible +/- 1 in set_image. The playpen experiment is
+  evidence, not the writer (limits in plans/P01-foundation.md).
+  Tests that bind Wayland sockets (the headless check) must run
+  outside the agent sandbox.

@@ -43,6 +43,13 @@ int taos_document_n_pages(const taos_document *doc);
 bool taos_document_page_size(const taos_document *doc, int page,
 	double *width_pt, double *height_pt);
 
+/* Sizes of every page, in points, for the viewer's stack layout.
+ * On success the width and height outputs are arrays of *pages_out
+ * doubles owned by the caller (free with free()). Returns false,
+ * with both outputs NULL, when any page has no positive size. */
+bool taos_document_page_sizes(const taos_document *doc,
+	double **widths_out, double **heights_out, int *pages_out);
+
 /* Render a page scaled by scale (1.0 = point size in pixels, so 2.0
  * is 144 dpi). The image is filled white first, then the page is
  * drawn over it. Returns false on error, with err set as above. */

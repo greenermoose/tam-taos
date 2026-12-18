@@ -150,6 +150,48 @@ int main(void)
 			    sizeof(err)));
 		CHECK(img2.w == 792 && img2.h == 612 && img2.px != NULL);
 		taos_image_free(&img2);
+
+		/* Bulk page sizes for the viewer's stack layout: same
+		 * values as the single-page calls, caller-owned. */
+		double *ws = NULL, *hs = NULL;
+		int npages = 0;
+		CHECK(taos_document_page_sizes(doc, &ws, &hs, &npages));
+		CHECK(npages == 3 && ws != NULL && hs != NULL);
+		if (ws != NULL && hs != NULL && npages == 3) {
+			CHECK(ws[0] == 612 && hs[0] == 792);
+			CHECK(ws[1] == 792 && hs[1] == 612);
+			CHECK(ws[2] == 306 && hs[2] == 396);
+		}
+		free(ws);
+		free(hs);
+		taos_document_free(doc);
+		doc = NULL;
+	}
+
+	/* Long fixture (tests/make-fixtures.py): 24 same-size pages
+	 * for continuous scrolling across many boundaries. */
+	CHECK(taos_document_open("tests/fixtures/long.pdf", NULL, &doc, err,
+		    sizeof(err)) == TAOS_OPEN_OK);
+	CHECK(doc != NULL);
+	if (doc != NULL) {
+		double *ws = NULL, *hs = NULL;
+		int npages = 0;
+		CHECK(taos_document_n_pages(doc) == 24);
+		CHECK(taos_document_page_sizes(doc, &ws, &hs, &npages));
+		CHECK(npages == 24 && ws != NULL && hs != NULL);
+		if (ws != NULL && hs != NULL && npages == 24) {
+			bool all_same = true;
+			for (int i = 0; i < npages; i++)
+				if (ws[i] != 612 || hs[i] != 792)
+					all_same = false;
+			CHECK(all_same);
+		}
+		free(ws);
+		free(hs);
+		char *t24 = taos_document_page_text(doc, 23);
+		CHECK(t24 != NULL &&
+			strstr(t24, "tam-taos long page 24") != NULL);
+		free(t24);
 		taos_document_free(doc);
 		doc = NULL;
 	}

@@ -10,12 +10,14 @@ Follows the tam-idol 1.8.1 standard.
 
 STATUS
 
-  Version 0.1.1 (interim PH02 milestone toward 0.2.0). tam-taos
+  Version 0.1.2 (interim PH02 milestone toward 0.2.0). tam-taos
   opens a local PDF on tam-pane and renders it through Poppler
   and Cairo on a canvas, with a password prompt for encrypted
   files. PH02 is in progress: live window fitting, page
-  navigation and zoom landed in 0.1.1. ROADMAP.md gives the path
-  to 1.0.0.
+  navigation and zoom landed in 0.1.1; continuous scrolling
+  across pages (one stack at one scale, current page following
+  the viewport centre) landed in 0.1.2. ROADMAP.md gives the
+  path to 1.0.0.
 
 GOAL
 
@@ -39,9 +41,11 @@ BUILDING AND USING
     make uninstall, make clean
 
   Run tam-taos [FILE.pdf] for the viewer window: type a path (or pass
-  one), add its password if it has one, and click Open. Pages are
-  fitted to the live window (Fit page/Fit width), with Prev/Next,
-  zoom and wheel scrolling (see keys/keybindings.md). --version
+  one), add its password if it has one, and click Open. Pages form
+  one continuous stack fitted to the live window (Fit page/Fit
+  width against the current page), scrolled with the wheel or
+  arrow keys across page boundaries, with Prev/Next page jumps
+  and zoom (see keys/keybindings.md). --version
   prints the version; --screenshot OUT.ppm [--page N] [FILE.pdf]
   draws the window offscreen into a PPM file, which is how the
   headless check exercises rendering.

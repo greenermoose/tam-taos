@@ -129,6 +129,42 @@ bool taos_document_page_size(const taos_document *doc, int page,
 	return w > 0 && h > 0;
 }
 
+bool taos_document_page_sizes(const taos_document *doc,
+	double **widths_out, double **heights_out, int *pages_out)
+{
+	if (widths_out != NULL)
+		*widths_out = NULL;
+	if (heights_out != NULL)
+		*heights_out = NULL;
+	if (pages_out != NULL)
+		*pages_out = 0;
+	if (doc == NULL || doc->doc == NULL || widths_out == NULL ||
+		heights_out == NULL || pages_out == NULL)
+		return false;
+	int n = poppler_document_get_n_pages(doc->doc);
+	if (n <= 0)
+		return false;
+	double *ws = malloc((size_t)n * sizeof(double));
+	double *hs = malloc((size_t)n * sizeof(double));
+	if (ws == NULL || hs == NULL) {
+		free(ws);
+		free(hs);
+		return false;
+	}
+	for (int i = 0; i < n; i++) {
+		if (!taos_document_page_size(doc, i, &ws[i], &hs[i]) ||
+			!(ws[i] > 0) || !(hs[i] > 0)) {
+			free(ws);
+			free(hs);
+			return false;
+		}
+	}
+	*widths_out = ws;
+	*heights_out = hs;
+	*pages_out = n;
+	return true;
+}
+
 /* Bound a render: a page scaled past this is truncated rather than
  * allocating without limit on a hostile page size. */
 #define TAOS_MAX_RENDER_PIXELS (64u * 1024u * 1024u)

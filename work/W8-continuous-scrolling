@@ -1,0 +1,68 @@
+W8 CONTINUOUS SCROLLING ACROSS PAGES
+
+Date: 2026-12-18
+AI harness: Muse Code 1.5.1 (1.5.1-R11278.1)
+AI model: muse-ember-1.1
+Commits: code, tests and this record land together in the
+0.1.2 commit(s) on dev
+Continues: W7
+
+GUIDANCE
+
+  Fred: "do the next work slice of tam-taos" (after a plan for
+  the slice was approved with "go"). The plan stated as its
+  highest-risk assumption that "go" meant Fred had tried the
+  0.1.1 graphical build or waived it; he approved the plan, so
+  the slice proceeded in WHATNOW order: continuous scrolling
+  first, byte-accounted cache next.
+
+DONE
+
+  - Continuous stack scrolling (0.1.2): all pages form one
+    vertical stack at a single scale (12pt logical gap, each
+    page centred horizontally). Wheel and arrow scrolling cross
+    page boundaries; the current page is the one at the viewport
+    centre. Page jumps align the page top and, in fit modes,
+    refit against the target page (fit reference page; scrolling
+    never refits). Zoom, fit changes and resizes preserve the
+    centre stack point.
+  - taos_document_page_sizes returns every page's size for the
+    stack layout; the worker's first job of an open attaches it.
+    Wanted pages (visible, then previous, then next) run as
+    one-generation batches through the worker queue, already
+    retained pages filtered out; stale generations discarded.
+  - Interim retention: up to 8 image slots keyed by page and
+    scale, pruned to visible +/- 1 at the desired scale on every
+    request. Pending pages draw blank grey, never stale pixels;
+    cached pixels are never blit-scaled to a new fit.
+  - Tests first, failing on the missing API: test_viewer checks
+    stack layout over mixed sizes, centre-page derivation,
+    boundary crossing, wanted order, retention eviction, centre
+    anchoring and scroll clamping; test_document checks bulk
+    sizes and the new 24-page long.pdf fixture (make-fixtures
+    regenerates both fixtures; multi.pdf bytes unchanged).
+    --screenshot --page still renders the requested page.
+  - Validation: make test and make sanitize pass (headless
+    check outside the sandbox); writer experiment passes; dev
+    build installed to the local prefix for Fred's try (undo:
+    make uninstall). VERSION 0.1.2; README, ROADMAP, P02,
+    arch/data-structures.md and keys updated together.
+
+FAILED
+
+  - Two first-draft test expectations were wrong, product right:
+    a fit-width goto top lands clamped to stack_h - view_h at
+    the refit scale, and a horizontal scroll offset is preserved
+    (not snapped to the new maximum) when a draw resizes the
+    viewport. Expectations corrected; no product change.
+  - A published test image at scale 1.0 vanished after a real
+    draw recorded the smaller offscreen canvas and refit: the
+    viewer correctly refused to draw it at the wrong scale.
+    The test now pins zoom 1.0 for that first render.
+
+HANDOFF
+
+  - Fred tries continuous scrolling (WHATNOW lists what). Next
+    PH02 slice: the bounded byte-accounted page cache, which
+    also removes reopen-per-job; rotation and tiling after.
+    The 1,000-page and fractional-scale checks close PH02.
