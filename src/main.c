@@ -1,15 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* tam-taos: open a PDF on tam-pane and render pages from it.
  *
- * Opening and rendering run on a worker thread that owns its
- * PopplerDocument for the duration of one job; the finished image
- * is published through a pipe watched by the atom main loop, so the
- * UI thread never touches Poppler and never blocks on it. One job
- * runs at a time. View changes while busy replace the queued batch
- * (latest wins; visible pages first, then neighbours), every batch
- * carries one generation, and results from older generations are
- * discarded, never displayed. The first job of an open also returns
- * the all-pages size table the viewer's stack layout needs.
+ * Opening and rendering run on one persistent worker thread that
+ * owns its PopplerDocument between jobs, so a document is opened
+ * once per file, not once per page; finished images are published
+ * through a pipe watched by the atom main loop, so the UI thread
+ * never touches Poppler and never blocks on it. One job runs at a
+ * time and at most one result waits unconsumed. View changes while
+ * busy replace the queued batch (latest wins; visible pages first,
+ * then neighbours); every batch carries one generation and the
+ * viewer's document revision, and results from older generations
+ * or revisions are discarded, never displayed. The open job of a
+ * file also returns the all-pages size table the stack needs.
  *
  * Modes:
  *   tam-taos [FILE.pdf]                  the viewer window
@@ -47,19 +49,21 @@ static double nominal_fit_scale(double page_w_pt, double page_h_pt)
 /* ---- worker job ---------------------------------------------------- */
 
 struct job {
-	char *path;
-	char *password;
-	int page;    /* 0-based */
-	double scale; /* <= 0: worker fits to the nominal box */
+	char *path;     /* open jobs only; NULL for renders */
+	char *password; /* open jobs only; dropped after the open attempt */
+	bool open_new;  /* close the worker's document and open this file */
+	int page;       /* 0-based */
+	double scale;   /* <= 0: worker fits to the nominal box */
 	bool want_sizes; /* attach the all-pages size table to the result */
 	unsigned generation; /* shared by every job in one wanted batch */
+	unsigned revision;   /* viewer revision when the batch was queued */
 };
 
 struct result {
 	enum taos_open_status status;
 	char err[256];
-	char *path;
-	char *password; /* committed only on a current-generation OK */
+	char *path; /* open jobs only, for status messages */
+	bool open_new;
 	struct taos_image image;
 	int pages;
 	int page;
@@ -67,17 +71,20 @@ struct result {
 	double page_w_pt, page_h_pt;
 	double *page_ws, *page_hs; /* all sizes, when want_sizes */
 	unsigned generation;
+	unsigned revision;
 };
 
 static struct {
 	pthread_mutex_t lock;
-	bool busy;
-	struct result *pending;
-	struct job **queue; /* waiting jobs, visible pages first */
+	pthread_cond_t work_cond; /* signalled when jobs arrive / quitting */
+	pthread_cond_t done_cond; /* signalled when pending is consumed */
+	bool quitting;
+	pthread_t worker;
+	struct result *pending; /* at most one unconsumed result */
+	struct job **queue;     /* waiting jobs, visible pages first */
 	int queue_n, queue_cap;
 	unsigned generation;
-	char *doc_path;     /* last successfully opened document */
-	char *doc_password;
+	char *doc_path; /* last successfully opened document (UI side) */
 	int pipe_read, pipe_write;
 	struct taos_viewer viewer;
 } app;
@@ -132,26 +139,59 @@ static void free_queued(void)
 	free(items);
 }
 
-static void *worker_main(void *arg)
+static void free_job(struct job *job)
 {
-	struct job *job = arg;
+	if (job == NULL)
+		return;
+	free(job->path);
+	free(job->password);
+	free(job);
+}
+
+static void free_result(struct result *res)
+{
+	if (res == NULL)
+		return;
+	free(res->path);
+	taos_image_free(&res->image);
+	free(res->page_ws);
+	free(res->page_hs);
+	free(res);
+}
+
+/* Run one job against the worker-owned document (which the caller
+ * thread owns exclusively). Returns the result to publish. */
+static struct result *run_job(struct job *job, taos_document **doc_io,
+	char **doc_path_io)
+{
 	struct result *res = calloc(1, sizeof(*res));
-	if (res == NULL) {
-		free(job->path);
-		free(job->password);
-		free(job);
+	if (res == NULL)
 		return NULL;
-	}
-	res->path = job->path;
-	res->password = job->password; /* ownership moves to the result */
 	res->page = job->page;
 	res->generation = job->generation;
+	res->revision = job->revision;
+	res->open_new = job->open_new;
 	char err[256] = "";
-	taos_document *doc = NULL;
-	res->status = taos_document_open(job->path, job->password, &doc, err,
-		sizeof(err));
-	snprintf(res->err, sizeof(res->err), "%s", err);
-	if (res->status == TAOS_OPEN_OK) {
+	if (job->open_new) {
+		taos_document_free(*doc_io);
+		*doc_io = NULL;
+		free(*doc_path_io);
+		*doc_path_io = NULL;
+		res->path = job->path != NULL ? strdup(job->path) : NULL;
+		res->status = taos_document_open(job->path, job->password,
+			doc_io, err, sizeof(err));
+		if (res->status == TAOS_OPEN_OK)
+			*doc_path_io = strdup(job->path);
+		snprintf(res->err, sizeof(res->err), "%s", err);
+	} else if (*doc_io == NULL) {
+		res->status = TAOS_OPEN_ERROR;
+		snprintf(res->err, sizeof(res->err), "%s",
+			"document is not open");
+	} else {
+		res->status = TAOS_OPEN_OK;
+	}
+	taos_document *doc = *doc_io;
+	if (res->status == TAOS_OPEN_OK && doc != NULL) {
 		res->pages = taos_document_n_pages(doc);
 		if (job->want_sizes &&
 			!taos_document_page_sizes(doc, &res->page_ws,
@@ -184,96 +224,105 @@ static void *worker_main(void *arg)
 				snprintf(res->err, sizeof(res->err), "%s", err);
 			}
 		}
-		taos_document_free(doc);
 	}
-	free(job);
-	pthread_mutex_lock(&app.lock);
-	app.pending = res;
-	pthread_mutex_unlock(&app.lock);
-	char byte = 1;
-	ssize_t ignored = write(app.pipe_write, &byte, 1);
-	(void)ignored;
+	return res;
+}
+
+/* The persistent worker: pops jobs, renders them against its own
+ * document, and publishes each result, waiting until the UI has
+ * consumed the previous one so app.pending is never overwritten.
+ * Exits on app.quitting, freeing its document on the way out. */
+static void *worker_main(void *arg)
+{
+	(void)arg;
+	taos_document *doc = NULL;
+	char *doc_path = NULL;
+	for (;;) {
+		pthread_mutex_lock(&app.lock);
+		while (app.queue_n <= 0 && !app.quitting)
+			pthread_cond_wait(&app.work_cond, &app.lock);
+		if (app.quitting && app.queue_n <= 0) {
+			pthread_mutex_unlock(&app.lock);
+			break;
+		}
+		struct job *job = queue_pop();
+		bool quit = app.quitting;
+		pthread_mutex_unlock(&app.lock);
+		if (quit) {
+			free_job(job);
+			break;
+		}
+		if (job == NULL)
+			continue;
+		struct result *res = run_job(job, &doc, &doc_path);
+		free_job(job);
+		if (res == NULL)
+			continue;
+		pthread_mutex_lock(&app.lock);
+		while (app.pending != NULL && !app.quitting)
+			pthread_cond_wait(&app.done_cond, &app.lock);
+		if (app.quitting) {
+			pthread_mutex_unlock(&app.lock);
+			free_result(res);
+			break;
+		}
+		app.pending = res;
+		pthread_mutex_unlock(&app.lock);
+		char byte = 1;
+		ssize_t ignored = write(app.pipe_write, &byte, 1);
+		(void)ignored;
+	}
+	taos_document_free(doc);
+	free(doc_path);
 	return NULL;
 }
 
 static void on_worker_done(int fd, unsigned events, void *data);
 
-static void free_job(struct job *job)
-{
-	if (job == NULL)
-		return;
-	free(job->path);
-	free(job->password);
-	free(job);
-}
-
-/* Start job on the worker. Caller has established nothing is
- * running; app.busy is set here. Returns false if the thread could
- * not be created (job already freed). */
-static bool start_job(struct job *job)
-{
-	pthread_mutex_lock(&app.lock);
-	app.busy = true;
-	pthread_mutex_unlock(&app.lock);
-	pthread_t thread;
-	if (pthread_create(&thread, NULL, worker_main, job) == 0) {
-		pthread_detach(thread);
-		return true;
-	}
-	pthread_mutex_lock(&app.lock);
-	app.busy = false;
-	pthread_mutex_unlock(&app.lock);
-	free_job(job);
-	return false;
-}
-
-/* Start the next queued job when the worker is idle. */
-static void start_next(void)
-{
-	pthread_mutex_lock(&app.lock);
-	if (app.busy || app.queue_n <= 0) {
-		pthread_mutex_unlock(&app.lock);
-		return;
-	}
-	struct job *job = queue_pop();
-	pthread_mutex_unlock(&app.lock);
-	if (job != NULL && !start_job(job))
-		taos_viewer_set_status(&app.viewer, "Could not start worker.");
-}
-
-/* Queue renders of pages[0..n) at scale for path/password, visible
- * pages first (the caller orders them). A newer batch replaces any
- * queued batch; a running job is left to finish and its result is
- * discarded by generation in take_result. All jobs in one batch
- * share one generation. */
+/* Queue renders of pages[0..n) at scale, visible pages first (the
+ * caller orders them). An open batch carries the path/password;
+ * render batches carry neither and run against the worker's open
+ * document. A newer batch replaces any queued batch; a running
+ * job is left to finish and its result is discarded by generation
+ * and revision in take_result. All jobs in one batch share one
+ * generation. Runs on the UI thread. */
 static void schedule_batch(const char *path, const char *password,
-	const int *pages, int n, double scale, bool want_sizes)
+	const int *pages, int n, double scale, bool want_sizes,
+	bool open_new)
 {
-	if (path == NULL || path[0] == '\0' || pages == NULL || n <= 0)
+	if (pages == NULL || n <= 0)
+		return;
+	if (open_new && (path == NULL || path[0] == '\0'))
 		return;
 	free_queued();
+	unsigned revision = taos_viewer_revision(&app.viewer);
 	pthread_mutex_lock(&app.lock);
 	unsigned generation = ++app.generation;
 	for (int i = 0; i < n; i++) {
 		struct job *job = calloc(1, sizeof(*job));
 		if (job == NULL)
 			continue;
-		job->path = strdup(path);
-		job->password = password != NULL && password[0] != '\0'
-			? strdup(password)
-			: NULL;
-		if (job->path == NULL) {
-			free_job(job);
-			continue;
+		if (open_new) {
+			job->path = strdup(path);
+			job->password =
+				password != NULL && password[0] != '\0'
+					? strdup(password)
+					: NULL;
+			if (job->path == NULL) {
+				free_job(job);
+				continue;
+			}
 		}
+		job->open_new = open_new;
 		job->page = pages[i];
 		job->scale = scale;
 		job->want_sizes = want_sizes;
 		job->generation = generation;
+		job->revision = revision;
 		(void)queue_push(job);
 	}
+	pthread_cond_broadcast(&app.work_cond);
 	pthread_mutex_unlock(&app.lock);
-	start_next();
 }
 
 /* The viewer's on_view callback: render the wanted pages for the
@@ -297,8 +346,7 @@ static void request_view(void *data)
 		if (!taos_viewer_has_page(&app.viewer, pages[i], scale))
 			pages[kept++] = pages[i];
 	if (kept > 0)
-		schedule_batch(app.doc_path, app.doc_password, pages, kept,
-			scale, false);
+		schedule_batch(NULL, NULL, pages, kept, scale, false, false);
 	free(pages);
 }
 
@@ -313,9 +361,7 @@ static void start_open(void)
 	/* A new open supersedes the displayed document immediately:
 	 * navigation must not render the old file into the new view. */
 	free(app.doc_path);
-	free(app.doc_password);
 	app.doc_path = NULL;
-	app.doc_password = NULL;
 	taos_viewer_reset_view(&app.viewer);
 	free_queued();
 	taos_viewer_set_status(&app.viewer, "Opening…");
@@ -324,7 +370,7 @@ static void start_open(void)
 	 * returns the all-pages size table; the result handler then
 	 * re-requests the wanted pages at the live scale. */
 	int first_page = 0;
-	schedule_batch(path, pw, &first_page, 1, 0, true);
+	schedule_batch(path, pw, &first_page, 1, 0, true, true);
 }
 
 static void on_open_clicked(atom_widget *w, void *data)
@@ -339,23 +385,21 @@ static void take_result(void)
 	pthread_mutex_lock(&app.lock);
 	struct result *res = app.pending;
 	app.pending = NULL;
-	app.busy = false;
+	pthread_cond_broadcast(&app.done_cond);
 	pthread_mutex_unlock(&app.lock);
-	if (res == NULL) {
-		start_next();
+	if (res == NULL)
 		return;
-	}
 	char status[512];
-	if (res->generation != app.generation) {
+	if (res->generation != app.generation ||
+		res->revision != taos_viewer_revision(&app.viewer)) {
 		/* Superseded while rendering: never display it. The
 		 * queued newer batch carries the current view. */
 	} else if (res->status == TAOS_OPEN_OK) {
-		free(app.doc_path);
-		free(app.doc_password);
-		app.doc_path = res->path; /* ownership moves */
-		app.doc_password = res->password;
-		res->path = NULL;
-		res->password = NULL;
+		if (res->open_new && res->path != NULL) {
+			free(app.doc_path);
+			app.doc_path = res->path; /* ownership moves */
+			res->path = NULL;
+		}
 		if (res->page_ws != NULL && res->page_hs != NULL)
 			taos_viewer_set_page_sizes(&app.viewer, res->pages,
 				res->page_ws, res->page_hs);
@@ -369,7 +413,7 @@ static void take_result(void)
 		taos_viewer_set_status(&app.viewer, status);
 		/* The first-open job rendered at the nominal fit, or
 		 * neighbours are still wanted: re-request at the live
-		 * scale (rendered pages are filtered out, and any
+		 * scale (cached pages are filtered out, and any
 		 * queued nominal jobs are replaced). */
 		request_view(NULL);
 	} else if (res->status == TAOS_OPEN_NEEDS_PASSWORD) {
@@ -382,18 +426,13 @@ static void take_result(void)
 			atom_focus(app.viewer.password_entry);
 	} else {
 		snprintf(status, sizeof(status), "Could not open %s: %s",
-			res->path != NULL ? res->path : "PDF",
+			res->path != NULL ? res->path
+				: (app.doc_path != NULL ? app.doc_path : "PDF"),
 			res->err[0] != '\0' ? res->err : "unknown error");
 		taos_viewer_set_status(&app.viewer, status);
 		free_queued();
 	}
-	taos_image_free(&res->image);
-	free(res->path);
-	free(res->password);
-	free(res->page_ws);
-	free(res->page_hs);
-	free(res);
-	start_next();
+	free_result(res);
 }
 
 static void on_worker_done(int fd, unsigned events, void *data)
@@ -543,6 +582,8 @@ int main(int argc, char **argv)
 
 	memset(&app, 0, sizeof(app));
 	pthread_mutex_init(&app.lock, NULL);
+	pthread_cond_init(&app.work_cond, NULL);
+	pthread_cond_init(&app.done_cond, NULL);
 	int fds[2];
 	if (pipe2(fds, O_CLOEXEC | O_NONBLOCK) != 0) {
 		fprintf(stderr, "tam-taos: pipe failed\n");
@@ -559,6 +600,10 @@ int main(int argc, char **argv)
 	}
 	taos_viewer_build(&app.viewer, win, pdf_path, on_open_clicked, NULL,
 		request_view, NULL);
+	if (pthread_create(&app.worker, NULL, worker_main, NULL) != 0) {
+		fprintf(stderr, "tam-taos: cannot start worker thread\n");
+		return 1;
+	}
 	if (atom_loop_watch(atom_main_loop(), app.pipe_read, ATOM_FD_READ,
 			on_worker_done, NULL) != 0) {
 		fprintf(stderr, "tam-taos: cannot watch worker pipe\n");
@@ -570,19 +615,20 @@ int main(int argc, char **argv)
 	if (pdf_path != NULL)
 		start_open();
 	int rc = atom_run();
+	/* Stop the worker before freeing anything it might touch:
+	 * it wakes, drops queued work, and frees its document. */
+	pthread_mutex_lock(&app.lock);
+	app.quitting = true;
+	pthread_cond_broadcast(&app.work_cond);
+	pthread_cond_broadcast(&app.done_cond);
+	pthread_mutex_unlock(&app.lock);
+	pthread_join(app.worker, NULL);
 	taos_viewer_free(&app.viewer);
-	if (app.pending != NULL) {
-		free(app.pending->path);
-		free(app.pending->password);
-		free(app.pending->page_ws);
-		free(app.pending->page_hs);
-		taos_image_free(&app.pending->image);
-		free(app.pending);
-	}
+	free_result(app.pending);
+	app.pending = NULL;
 	free_queued();
 	free(app.queue);
 	free(app.doc_path);
-	free(app.doc_password);
 	atom_shutdown();
 	return rc;
 }

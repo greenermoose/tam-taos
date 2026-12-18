@@ -8,10 +8,12 @@
  * but never calls Poppler. When the wanted pages or the desired
  * scale change it invokes on_view on the UI thread; main.c turns
  * that into worker render jobs (taos_viewer_wanted_pages) and hands
- * finished images back through taos_viewer_set_image, which retains
- * only the visible pages plus one neighbour on each side. */
+ * finished images back through taos_viewer_set_image into a
+ * byte-accounted cache keyed by revision, page, scale and rotation. */
 #ifndef TAOS_VIEWER_H
 #define TAOS_VIEWER_H
+
+#include <stddef.h>
 
 #include <atom/atom.h>
 
@@ -25,15 +27,19 @@ enum taos_fit_mode {
 	TAOS_ZOOM          /* explicit device scale */
 };
 
-/* Interim retention bound: visible pages plus one neighbour on each
- * side, capped at this many slots. The byte-accounted page cache is
- * a later PH02 slice. */
-#define TAOS_MAX_SLOTS 8
+/* Byte budget for the page cache (128 MiB of ARGB32 pixels). One
+ * image larger than the budget is retained alone rather than
+ * dropped, so the screenshot path still works at extreme scales. */
+#define TAOS_CACHE_MAX_BYTES ((size_t)128 * 1024 * 1024)
 
 struct taos_slot {
-	struct taos_image image; /* owned; valid when page >= 0 */
-	int page;                /* 0-based, -1 = empty */
+	struct taos_image image; /* owned */
+	int page;                /* 0-based */
 	double scale;            /* device pixels per point */
+	unsigned revision;       /* document revision the image belongs to */
+	int rotation;            /* view rotation in degrees (0 for now) */
+	size_t bytes;            /* stride * height * 4, overflow-checked */
+	unsigned long last_used; /* LRU tick */
 };
 
 struct taos_viewer {
@@ -56,7 +62,13 @@ struct taos_viewer {
 				   y = stack offset of viewport top */
 	int view_w, view_h;     /* last canvas draw area, device px */
 
-	struct taos_slot slots[TAOS_MAX_SLOTS];
+	struct taos_slot *cache; /* dynamic array, cache_n entries */
+	int cache_n, cache_cap;
+	size_t cache_bytes;   /* sum of entry bytes */
+	size_t cache_budget;  /* TAOS_CACHE_MAX_BYTES unless a test sets it */
+	unsigned long cache_tick; /* LRU clock */
+	unsigned revision;    /* bumped by reset/set_page_sizes */
+	int rotation;         /* view rotation, degrees; 0 until PH02 rotation */
 
 	taos_view_cb on_view;
 	void *view_data;
@@ -74,11 +86,18 @@ void taos_viewer_build(struct taos_viewer *v, atom_widget *win,
 	taos_view_cb on_view, void *view_data);
 void taos_viewer_free(struct taos_viewer *v);
 
-/* Take ownership of img's pixels (the struct is consumed) into the
- * slot for page at scale, evicting slots outside the visible range
- * plus one neighbour (at that scale) and any over the slot cap. */
+/* Take ownership of img's pixels (the struct is consumed) into
+ * the cache under the current revision and rotation at page and
+ * scale, evicting least-recently-used entries (wanted pages last)
+ * until the byte budget holds again. */
 void taos_viewer_set_image(struct taos_viewer *v, struct taos_image *img,
 	int page, double scale);
+/* Current document revision and cache occupancy. The revision
+ * changes on every reset/set_page_sizes, so results rendered for
+ * a superseded document can be recognised and discarded. */
+unsigned taos_viewer_revision(const struct taos_viewer *v);
+size_t taos_viewer_cache_bytes(const struct taos_viewer *v);
+int taos_viewer_cache_count(const struct taos_viewer *v);
 bool taos_viewer_has_page(const struct taos_viewer *v, int page,
 	double scale);
 void taos_viewer_set_status(struct taos_viewer *v, const char *text);

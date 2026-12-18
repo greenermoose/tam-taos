@@ -2,9 +2,9 @@
 /* Offscreen window test: continuous scrolling over a stack of mixed
  * page sizes. The canvas shows published page images in stack order,
  * pending pages draw blank (never a stale colour), the current page
- * follows the viewport centre, and retained slots stay within the
- * visible pages plus one neighbour on each side. Runs without a
- * compositor through atom_win_offscreen. */
+ * follows the viewport centre, and the byte-accounted cache stays
+ * within its budget keyed by revision, page, scale and rotation.
+ * Runs without a compositor through atom_win_offscreen. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -128,12 +128,12 @@ int main(void)
 	CHECK(wscale > 0.99 && wscale < 1.01);
 	CHECK(taos_viewer_wanted_pages(&v, NULL, 0, NULL) == 2);
 
-	/* Retention: page 3 is outside visible(1) +/- 1 at scroll 0,
-	 * so publishing it does not retain it. */
+	/* Retention: the byte cache keeps page 3 even outside
+	 * visible +/- 1; eviction is by bytes, not by distance. */
 	struct taos_image blue = solid_image(50, 50, 0xff2040c0u);
 	CHECK(blue.px != NULL);
 	taos_viewer_set_image(&v, &blue, 2, 1.0);
-	CHECK(!taos_viewer_has_page(&v, 2, 1.0));
+	CHECK(taos_viewer_has_page(&v, 2, 1.0));
 	CHECK(taos_viewer_has_page(&v, 0, 1.0)); /* page 1 kept */
 
 	/* Navigation still jumps by page and clamps. */
@@ -226,7 +226,62 @@ int main(void)
 	CHECK(s != NULL);
 	CHECK(surface_has_color(s, 0x808080u)); /* pending page 2 */
 	CHECK(!surface_has_color(s, 0xc01020u)); /* page 1 off the top */
-	CHECK(!surface_has_color(s, 0x2040c0u)); /* no stale blue */
+	/* Blue (page 3) is a valid cached image now, drawn only at
+	 * its own rectangle; retention is not staleness. */
+
+	/* Byte-accounted cache: 100x100 images are 40,000 bytes, so a
+	 * 90,000-byte budget holds two. Zoom is pinned at 1.0 and the
+	 * wanted set at the top is pages 1-2. */
+	taos_viewer_set_page_sizes(&v, 3, PAGE_WS, PAGE_HS);
+	v.mode = TAOS_ZOOM;
+	v.zoom_scale = 1.0;
+	taos_viewer_set_view_size(&v, 612, 792);
+	taos_viewer_goto_page(&v, 0);
+	CHECK(taos_viewer_cache_bytes(&v) == 0);
+	v.cache_budget = 90000;
+	struct taos_image ca = solid_image(100, 100, 0xff111111u);
+	struct taos_image cb = solid_image(100, 100, 0xff222222u);
+	struct taos_image cc = solid_image(100, 100, 0xff333333u);
+	CHECK(ca.px != NULL && cb.px != NULL && cc.px != NULL);
+	taos_viewer_set_image(&v, &ca, 0, 1.0);
+	taos_viewer_set_image(&v, &cb, 1, 1.0);
+	CHECK(taos_viewer_cache_bytes(&v) == 80000);
+	/* Publishing page 3 exceeds the budget: every candidate is
+	 * wanted or just installed, so the LRU entry (page 1) goes. */
+	taos_viewer_set_image(&v, &cc, 2, 1.0);
+	CHECK(taos_viewer_cache_bytes(&v) == 80000);
+	CHECK(!taos_viewer_has_page(&v, 0, 1.0));
+	CHECK(taos_viewer_has_page(&v, 1, 1.0));
+	CHECK(taos_viewer_has_page(&v, 2, 1.0));
+	CHECK(!taos_viewer_has_page(&v, 2, 2.0)); /* scale is in the key */
+	/* Touch page 2, then publish page 1 again: page 3 is outside
+	 * the wanted set, so it is evicted before wanted page 2. */
+	CHECK(taos_viewer_has_page(&v, 1, 1.0));
+	struct taos_image cd = solid_image(100, 100, 0xff444444u);
+	CHECK(cd.px != NULL);
+	taos_viewer_set_image(&v, &cd, 0, 1.0);
+	CHECK(taos_viewer_has_page(&v, 0, 1.0));
+	CHECK(taos_viewer_has_page(&v, 1, 1.0));
+	CHECK(!taos_viewer_has_page(&v, 2, 1.0));
+	/* Rotation is in the key: at 90 degrees nothing matches. */
+	v.rotation = 90;
+	CHECK(!taos_viewer_has_page(&v, 0, 1.0));
+	v.rotation = 0;
+	CHECK(taos_viewer_has_page(&v, 0, 1.0));
+	/* One image larger than the whole budget is kept alone (the
+	 * screenshot path depends on it) and evicts everything else. */
+	struct taos_image big = solid_image(200, 200, 0xff555555u);
+	CHECK(big.px != NULL);
+	taos_viewer_set_image(&v, &big, 1, 1.0);
+	CHECK(taos_viewer_cache_bytes(&v) == 160000);
+	CHECK(taos_viewer_has_page(&v, 1, 1.0));
+	CHECK(!taos_viewer_has_page(&v, 0, 1.0));
+	/* A new document revision empties the cache. */
+	unsigned rev = taos_viewer_revision(&v);
+	taos_viewer_set_page_sizes(&v, 3, PAGE_WS, PAGE_HS);
+	CHECK(taos_viewer_revision(&v) == rev + 1u);
+	CHECK(taos_viewer_cache_bytes(&v) == 0);
+	CHECK(!taos_viewer_has_page(&v, 1, 1.0));
 
 	taos_viewer_free(&v);
 	atom_shutdown();

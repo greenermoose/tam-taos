@@ -2,7 +2,7 @@
 
 - **Status:** In progress (target 0.2.0; 0.1.1 = W5 live fit-page/
   fit-width, single-page navigation and zoom; 0.1.2 = W8 continuous
-  scrolling across pages)
+  scrolling across pages; 0.1.3 = W10 byte-accounted page cache)
 - **Phase:** PH02
 
 ## Goal
@@ -48,6 +48,19 @@ Make normal long-document reading responsive.
   pending pages draw blank grey, never stale pixels. The
   byte-accounted cache (which also removes reopen-per-job),
   rotation and tiling follow in that order.
+
+- 2026-12-18 (W10): the byte-accounted cache landed as 0.1.3.
+  The viewer keeps a dynamic cache keyed by document revision,
+  page, scale and rotation, budgeted at 128 MiB of pixels
+  (TAOS_CACHE_MAX_BYTES); eviction is LRU, wanted pages last, and
+  one image larger than the budget is retained alone so extreme
+  screenshots still work. The worker is now one persistent thread
+  that owns its Poppler document between jobs (the password copy
+  is dropped after the open attempt) and publishes at most one
+  unconsumed result; batches carry the viewer revision as well
+  as the generation, and results from either mismatch are
+  discarded. Rotation and tiling follow next; the 1,000-page and
+  fractional-scale acceptance checks still close PH02 at 0.2.0.
 
 ## Acceptance
 

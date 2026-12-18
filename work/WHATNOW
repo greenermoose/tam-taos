@@ -3,48 +3,52 @@ WHATNOW
 What tam-taos is doing now and what comes next. Read this first;
 revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-18, with W9
+Updated: 2026-12-18, with W10
 
 STATE
 
-  Version 0.1.2 on dev (interim PH02 milestone; PH01 accepted at
-  0.1.0 in W5, 0.1.1 in W5). PH02 is in progress toward 0.2.0:
-  all pages form one continuous stack at a single scale (12pt
-  logical gap, centred horizontally in W8). Wheel and arrow
-  scrolling cross page boundaries; the current page is the one
-  at the viewport centre. Fit modes size against a reference
-  page (page jumps and Fit clicks), so scrolling to a differently
-  sized page does not refit. Zoom, fit changes and resizes
-  preserve the centre stack point. The worker returns all page
-  sizes on open and renders wanted batches (visible, then
-  previous, then next) one job at a time; already retained pages
-  are filtered out and stale generations discarded. Retention is
-  interim: up to 8 slots keyed by page and scale, pruned to
-  visible +/- 1; pending pages draw blank grey. The worker still
-  reopens the document per job. See ROADMAP.md and
-  plans/P02-viewport.md.
+  Version 0.1.3 on dev (interim PH02 milestone; PH01 accepted at
+  0.1.0 in W5, 0.1.1 in W5, 0.1.2 in W8). PH02 is in progress
+  toward 0.2.0: all pages form one continuous stack at a single
+  scale (12pt logical gap, centred horizontally in W8). Wheel
+  and arrow scrolling cross page boundaries; the current page
+  is the one at the viewport centre. Fit modes size against a
+  reference page (page jumps and Fit clicks), so scrolling to
+  a differently sized page does not refit. Zoom, fit changes
+  and resizes preserve the centre stack point. The worker
+  returns all page sizes on open and renders wanted batches
+  (visible, then previous, then next) one job at a time; jobs
+  already cached at the desired scale are filtered out and
+  stale generations or revisions are discarded. Retention is
+  the byte-accounted cache (128 MiB, keyed by revision, page,
+  scale and rotation; LRU eviction, wanted pages last; one
+  oversized image retained alone). One persistent worker
+  thread owns its document between jobs, so renders no longer
+  reopen the file per page; pending pages draw blank grey.
+  See ROADMAP.md and plans/P02-viewport.md.
 
 NEXT
 
-  1. Fred tries the continuous-scrolling increment (WAITING FOR
-     FRED). Judge especially: boundary-crossing feel with
-     reopen-per-job renders, blank pending pages while scrolling
-     fast, zoom/resize anchoring, mixed-size pages.
-  2. Next PH02 slice: the bounded byte-accounted page cache
-     (keys: document revision, page, scale, rotation; worker
-     owns its document, removing reopen-per-job). Rotation and
-     tiling after. The 1,000-page and fractional-scale
-     acceptance checks close PH02 at 0.2.0.
+  1. Fred tries the byte-cache increment (WAITING FOR
+     FRED). Judge especially: scrolling away and back is
+     instant with no blank flash, zooming out and back
+     reuses the earlier scale, fast scrolling still feels
+     right, and opening a second file or a password retry
+     shows no stale pages.
+  2. Next PH02 slices: view rotation (the cache key
+     already carries rotation, currently always 0), then
+     tiling oversized pages. The 1,000-page and
+     fractional-scale acceptance checks close PH02 at
+     0.2.0.
 
 WAITING FOR FRED
 
   Try the graphical build: tam-taos on
   tests/fixtures/multi.pdf (3 pages, mixed sizes) and
-  tests/fixtures/long.pdf (24 pages). Scroll with the wheel or
-  Up/Down across page boundaries (the page label follows the
-  viewport centre), jump with Prev/Next and PageUp/PageDown,
-  zoom with Zoom +/- or +/- keeping the centre point, resize
-  in Fit page/Fit width. Password and error paths from PH01
+  tests/fixtures/long.pdf (24 pages). Scroll away and back
+  (pages should reappear at once from cache), zoom out and
+  back, jump with Prev/Next and PageUp/PageDown, resize in
+  Fit page/Fit width. Password and error paths from PH01
   still apply (password.pdf password in tests/test_document.c).
   Undo: make uninstall in this repo.
 
@@ -63,11 +67,14 @@ WATCH OUT
   and the canvas collapses to its 320x200 floor (a canvas
   measure is zero in tam-atom). Live fit re-renders at the new
   scale; do not blit-scale cached pixels instead. Results are
-  generation-checked in take_result; keep new view requests
-  going through schedule_batch so latest-wins and stale-discard
-  hold. Fit scale follows fit_ref, never the centre page, while
-  scrolling; slots prune to the desired scale in notify_view
-  and to visible +/- 1 in set_image. The playpen experiment is
-  evidence, not the writer (limits in plans/P01-foundation.md).
-  Tests that bind Wayland sockets (the headless check) must run
-  outside the agent sandbox.
+  generation- and revision-checked in take_result; keep new
+  view requests going through schedule_batch so latest-wins
+  and stale-discard hold. Fit scale follows fit_ref, never the
+  centre page, while scrolling. Cache entries at other scales
+  are kept on purpose (zoom-back hits); the draw path matches
+  the desired scale exactly. The worker owns the document:
+  only open jobs carry path/password, and the password copy
+  is dropped after the open attempt. The playpen experiment
+  is evidence, not the writer (limits in
+  plans/P01-foundation.md). Tests that bind Wayland sockets
+  (the headless check) must run outside the agent sandbox.

@@ -4,7 +4,7 @@
  * scale; the viewer tracks the stack scroll offset and derives the
  * current page from the viewport centre. It never renders pages
  * itself: when the wanted pages or desired scale change it invokes
- * on_view (main.c) and publishes returned images into slots. */
+ * on_view (main.c) and publishes returned images into the cache. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -146,40 +146,109 @@ static void update_current_page(struct taos_viewer *v, double scale)
 	v->page = v->pages - 1;
 }
 
+/* Pixel bytes of an image (ARGB32 words), or SIZE_MAX if the
+ * product would overflow; such an entry is kept only alone. */
+static size_t image_bytes(const struct taos_image *img)
+{
+	if (img == NULL || img->px == NULL || img->stride <= 0 || img->h <= 0)
+		return 0;
+	size_t stride = (size_t)img->stride;
+	size_t h = (size_t)img->h;
+	if (stride > SIZE_MAX / h / sizeof(uint32_t))
+		return SIZE_MAX;
+	return stride * h * sizeof(uint32_t);
+}
+
+static void touch_slot(const struct taos_viewer *v, struct taos_slot *s)
+{
+	struct taos_viewer *m = (struct taos_viewer *)v;
+	s->last_used = ++m->cache_tick;
+}
+
+/* Cache lookup by the full key: revision, page, scale, rotation.
+ * A hit counts as use for LRU eviction. */
 static struct taos_slot *find_slot(const struct taos_viewer *v, int page,
 	double scale)
 {
-	for (int i = 0; i < TAOS_MAX_SLOTS; i++) {
-		const struct taos_slot *s = &v->slots[i];
+	for (int i = 0; i < v->cache_n; i++) {
+		struct taos_slot *s = &v->cache[i];
 		if (s->page == page && s->image.px != NULL &&
-			!scale_differs(s->scale, scale))
-			return (struct taos_slot *)s;
+			s->revision == v->revision &&
+			s->rotation == v->rotation &&
+			!scale_differs(s->scale, scale)) {
+			touch_slot(v, s);
+			return s;
+		}
 	}
 	return NULL;
 }
 
-/* Free slots at other scales or outside visible +/- 1 at scale.
- * With no document, a lone page-0 slot (the pre-document fallback
- * image) is kept. */
-static void prune_slots(struct taos_viewer *v, double scale)
+static void clear_cache(struct taos_viewer *v)
 {
+	for (int i = 0; i < v->cache_n; i++)
+		taos_image_free(&v->cache[i].image);
+	v->cache_n = 0;
+	v->cache_bytes = 0;
+}
+
+static void bump_revision(struct taos_viewer *v)
+{
+	if (++v->revision == 0)
+		v->revision = 1;
+}
+
+/* Is page in the wanted set (visible, then neighbours) at the
+ * desired scale? Wanted entries are evicted only as a last resort. */
+static bool page_is_wanted(const struct taos_viewer *v, int page)
+{
+	if (v->pages <= 0)
+		return false;
+	double scale = taos_viewer_desired_scale(v);
 	if (!(scale > 0))
-		return;
+		return false;
 	int first, last;
 	visible_range(v, scale, &first, &last);
-	if (v->pages <= 0)
-		return;
-	for (int i = 0; i < TAOS_MAX_SLOTS; i++) {
-		struct taos_slot *s = &v->slots[i];
-		if (s->page < 0)
-			continue;
-		bool keep = !scale_differs(s->scale, scale) && first >= 0 &&
-			s->page >= first - 1 && s->page <= last + 1;
-		if (!keep) {
-			taos_image_free(&s->image);
-			s->page = -1;
-			s->scale = 0;
+	if (first < 0)
+		return false;
+	return page >= first - 1 && page <= last + 1;
+}
+
+static void cache_remove(struct taos_viewer *v, int idx)
+{
+	v->cache_bytes -= v->cache[idx].bytes;
+	taos_image_free(&v->cache[idx].image);
+	if (idx + 1 < v->cache_n)
+		memmove(&v->cache[idx], &v->cache[idx + 1],
+			(size_t)(v->cache_n - idx - 1) * sizeof(*v->cache));
+	v->cache_n--;
+}
+
+/* Evict until within budget. The just-installed entry (page at
+ * scale) is never the victim while another entry exists, so one
+ * oversized image ends up retained alone. Unwanted entries go
+ * before wanted ones; within a class the LRU entry goes first. */
+static void enforce_budget(struct taos_viewer *v, int page, double scale)
+{
+	while (v->cache_bytes > v->cache_budget && v->cache_n > 1) {
+		int victim = -1;
+		unsigned long oldest = 0;
+		for (int pass = 0; pass < 2 && victim < 0; pass++) {
+			for (int i = 0; i < v->cache_n; i++) {
+				struct taos_slot *s = &v->cache[i];
+				if (s->page == page &&
+					!scale_differs(s->scale, scale))
+					continue;
+				if (pass == 0 && page_is_wanted(v, s->page))
+					continue;
+				if (victim < 0 || s->last_used < oldest) {
+					victim = i;
+					oldest = s->last_used;
+				}
+			}
 		}
+		if (victim < 0)
+			break;
+		cache_remove(v, victim);
 	}
 }
 
@@ -206,9 +275,10 @@ static void sync_labels(struct taos_viewer *v)
 }
 
 /* Ask main.c for renders when the visible range or scale changes.
- * Slots for other scales/pages are pruned first so stale pixels
- * can never be drawn. A desired scale of 0 (sizes unknown) never
- * notifies; set_page_sizes plus the next size/scale event does. */
+ * Cached entries at other scales are kept (zooming back is a hit);
+ * the draw path matches the desired scale exactly, so stale-scale
+ * pixels can never be drawn. A desired scale of 0 (sizes unknown)
+ * never notifies; set_page_sizes plus the next event does. */
 static void notify_view(struct taos_viewer *v)
 {
 	if (v->pages <= 0)
@@ -216,7 +286,6 @@ static void notify_view(struct taos_viewer *v)
 	double s = taos_viewer_desired_scale(v);
 	if (s <= 0)
 		return;
-	prune_slots(v, s);
 	int first, last;
 	visible_range(v, s, &first, &last);
 	if (v->notified_valid && v->notified_first == first &&
@@ -280,12 +349,12 @@ static void draw_canvas(atom_widget *canvas, struct atom_surface *s,
 		return;
 
 	if (v->pages <= 0) {
-		/* Pre-document fallback: any page-0 slot, centred. */
+		/* Pre-document fallback: any page-0 entry, centred. */
 		struct taos_slot *slot = NULL;
-		for (int i = 0; i < TAOS_MAX_SLOTS; i++)
-			if (v->slots[i].page == 0 &&
-				v->slots[i].image.px != NULL) {
-				slot = &v->slots[i];
+		for (int i = 0; i < v->cache_n; i++)
+			if (v->cache[i].page == 0 &&
+				v->cache[i].image.px != NULL) {
+				slot = &v->cache[i];
 				break;
 			}
 		if (slot == NULL)
@@ -411,8 +480,7 @@ void taos_viewer_build(struct taos_viewer *v, atom_widget *win,
 	taos_view_cb on_view, void *view_data)
 {
 	memset(v, 0, sizeof(*v));
-	for (int i = 0; i < TAOS_MAX_SLOTS; i++)
-		v->slots[i].page = -1;
+	v->cache_budget = TAOS_CACHE_MAX_BYTES;
 	v->mode = TAOS_FIT_PAGE;
 	v->zoom_scale = 1.0;
 	v->on_view = on_view;
@@ -466,26 +534,16 @@ void taos_viewer_build(struct taos_viewer *v, atom_widget *win,
 	sync_labels(v);
 }
 
-static void clear_slots(struct taos_viewer *v)
-{
-	for (int i = 0; i < TAOS_MAX_SLOTS; i++) {
-		taos_image_free(&v->slots[i].image);
-		v->slots[i].page = -1;
-		v->slots[i].scale = 0;
-	}
-}
-
 void taos_viewer_free(struct taos_viewer *v)
 {
 	if (v == NULL)
 		return;
-	clear_slots(v);
+	clear_cache(v);
+	free(v->cache);
 	free(v->page_ws);
 	free(v->page_hs);
 	free(v->page_top_pt);
 	memset(v, 0, sizeof(*v));
-	for (int i = 0; i < TAOS_MAX_SLOTS; i++)
-		v->slots[i].page = -1;
 }
 
 void taos_viewer_set_image(struct taos_viewer *v, struct taos_image *img,
@@ -493,43 +551,64 @@ void taos_viewer_set_image(struct taos_viewer *v, struct taos_image *img,
 {
 	if (v == NULL || img == NULL)
 		return;
+	if (img->px == NULL) {
+		memset(img, 0, sizeof(*img));
+		return;
+	}
+	size_t bytes = image_bytes(img);
 	struct taos_slot *slot = find_slot(v, page, scale);
-	if (slot == NULL) {
-		for (int i = 0; i < TAOS_MAX_SLOTS && slot == NULL; i++)
-			if (v->slots[i].page == page && v->slots[i].image.px != NULL)
-				slot = &v->slots[i];
-	}
-	if (slot == NULL) {
-		for (int i = 0; i < TAOS_MAX_SLOTS && slot == NULL; i++)
-			if (v->slots[i].page < 0)
-				slot = &v->slots[i];
-	}
-	if (slot == NULL) {
-		/* Full: evict the slot farthest from this page (other
-		 * scales first), never the page being installed. */
-		int victim = -1, victim_dist = -1;
-		for (int i = 0; i < TAOS_MAX_SLOTS; i++) {
-			int d = v->slots[i].page - page;
-			if (d < 0)
-				d = -d;
-			if (scale_differs(v->slots[i].scale, scale))
-				d += 1000;
-			if (d > victim_dist) {
-				victim_dist = d;
-				victim = i;
+	if (slot != NULL) {
+		/* Same key: replace the pixels, keep the accounting. */
+		v->cache_bytes -= slot->bytes;
+		taos_image_free(&slot->image);
+		slot->image = *img;
+		memset(img, 0, sizeof(*img));
+		slot->bytes = bytes;
+		v->cache_bytes += bytes;
+	} else {
+		if (v->cache_n == v->cache_cap) {
+			int cap = v->cache_cap > 0 ? v->cache_cap * 2 : 8;
+			struct taos_slot *items = realloc(v->cache,
+				(size_t)cap * sizeof(*items));
+			if (items == NULL) {
+				taos_image_free(img);
+				return;
 			}
+			v->cache = items;
+			v->cache_cap = cap;
 		}
-		slot = &v->slots[victim];
+		slot = &v->cache[v->cache_n++];
+		memset(slot, 0, sizeof(*slot));
+		slot->image = *img;
+		memset(img, 0, sizeof(*img));
+		slot->page = page;
+		slot->scale = scale;
+		slot->revision = v->revision;
+		slot->rotation = v->rotation;
+		slot->bytes = bytes;
+		v->cache_bytes += bytes;
 	}
-	taos_image_free(&slot->image);
-	slot->image = *img;
-	memset(img, 0, sizeof(*img));
-	slot->page = page;
-	slot->scale = scale;
-	/* Retain only this scale's visible +/- 1 window. */
-	prune_slots(v, scale);
+	touch_slot(v, slot);
+	if (v->cache_budget == 0)
+		v->cache_budget = TAOS_CACHE_MAX_BYTES;
+	enforce_budget(v, page, scale);
 	sync_labels(v);
 	redraw(v);
+}
+
+unsigned taos_viewer_revision(const struct taos_viewer *v)
+{
+	return v != NULL ? v->revision : 0;
+}
+
+size_t taos_viewer_cache_bytes(const struct taos_viewer *v)
+{
+	return v != NULL ? v->cache_bytes : 0;
+}
+
+int taos_viewer_cache_count(const struct taos_viewer *v)
+{
+	return v != NULL ? v->cache_n : 0;
 }
 
 bool taos_viewer_has_page(const struct taos_viewer *v, int page,
@@ -566,7 +645,8 @@ void taos_viewer_reset_view(struct taos_viewer *v)
 {
 	if (v == NULL)
 		return;
-	clear_slots(v);
+	clear_cache(v);
+	bump_revision(v);
 	free(v->page_ws);
 	free(v->page_hs);
 	free(v->page_top_pt);
@@ -587,7 +667,8 @@ void taos_viewer_set_page_sizes(struct taos_viewer *v, int pages,
 {
 	if (v == NULL)
 		return;
-	clear_slots(v);
+	clear_cache(v);
+	bump_revision(v);
 	free(v->page_ws);
 	free(v->page_hs);
 	free(v->page_top_pt);

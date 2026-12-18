@@ -1,6 +1,6 @@
 # Data structures
 
-The structures as built in PH01/PH02 (0.1.0, 0.1.2 in progress).
+The structures as built in PH01/PH02 (0.1.0, 0.1.3 in progress).
 
 ## Page image (`struct taos_image`, `src/document.h`)
 
@@ -21,9 +21,9 @@ A rendered page, published from the worker thread to the UI thread.
   is destroyed before the function returns. The caller frees the
   image with `taos_image_free`, or transfers ownership to the
   viewer with `taos_viewer_set_image`, which zeroes the caller's
-  struct and stores the image in a page slot. An image is immutable
-  once published; replacing or evicting a slot frees its buffer on
-  the UI thread.
+  struct and stores the image in the page cache. An image is
+  immutable once published; replacing or evicting a cache entry
+  frees its buffer on the UI thread.
 
 ## All-page sizes (`taos_document_page_sizes`, `src/document.h`)
 
@@ -34,28 +34,35 @@ whole call. The viewer copies both arrays.
 
 ## Open result and worker job (`src/main.c`)
 
-- `struct job`: one render request — path and password copies, the
-  page (0-based), the scale in device pixels per point (≤ 0 asks
-  the worker for its nominal fit), a `want_sizes` flag, and a
-  generation shared by every job in one wanted batch. The worker
-  opens the document, renders that page, and frees the document
-  before publishing; path/password ownership moves into the result.
+- `struct job`: one request — for an open, path and password
+  copies; for a render, neither. Plus the page (0-based), the
+  scale in device pixels per point (≤ 0 asks the worker for its
+  nominal fit), a `want_sizes` flag, a generation shared by every
+  job in one wanted batch, and the viewer revision at queue time.
+  The single persistent worker thread owns its Poppler document
+  between jobs: an open job closes the old document, opens the
+  new one, and drops the password copy; render jobs run against
+  the open document with no reopen.
 - `struct result`: the worker's reply — open status, a short error
-  message, the path, the page image, page count, the page actually
-  rendered and its scale, the page size in points, the all-page
-  size arrays when `want_sizes` was set, and the batch generation.
-  Published through `app.pending` under `app.lock` and announced by
-  one byte on a pipe watched by the atom main loop. Ownership passes
-  to the UI callback, which frees the result after applying it.
-- Scheduling: one job runs at a time. `schedule_batch` queues a
-  wanted set (visible pages first, then previous, then next; pages
-  already retained at this scale are filtered out by `request_view`)
-  and replaces any queued batch when the view moves (latest wins).
-  A result whose generation is no longer current is discarded
-  undisplayed. Path/password are committed to `app.doc_path` /
-  `app.doc_password` only on a current-generation success, and are
-  cleared when a new open starts, so navigation never renders a
-  superseded file.
+  message, the path (open jobs only), the page image, page count,
+  the page actually rendered and its scale, the page size in
+  points, the all-page size arrays when `want_sizes` was set, and
+  the batch generation and revision. Published through
+  `app.pending` under `app.lock`, announced by one byte on a pipe
+  watched by the atom main loop; the worker waits for the UI to
+  consume a result before publishing the next, so `app.pending`
+  is never overwritten. Ownership passes to the UI callback,
+  which frees the result after applying it (the viewer takes the
+  image; an open result's path becomes `app.doc_path`).
+- Scheduling: one job runs at a time on the worker. `schedule_batch`
+  queues a wanted set (visible pages first, then previous, then
+  next; pages already cached at this scale are filtered out by
+  `request_view`) and replaces any queued batch when the view
+  moves (latest wins). A result whose generation or revision is
+  no longer current is discarded undisplayed. Starting a new
+  open resets the viewer (bumping its revision) and clears
+  `app.doc_path`, so navigation never renders a superseded file
+  into the new view.
 
 ## View state (`struct taos_viewer`, `src/viewer.h`)
 
@@ -80,13 +87,20 @@ whole call. The viewer copies both arrays.
   the stack/viewport at the current scale. Page jumps reset both
   (top of the target page, x = 0); zoom, fit and resize changes
   preserve the centre stack point (and rescale x by the ratio).
-- `slots[TAOS_MAX_SLOTS]`: retained page images keyed by page and
-  scale. `taos_viewer_set_image` installs and then prunes to the
-  visible range plus one neighbour on each side at that scale
-  (interim count bound; the byte-accounted cache replaces this in
-  a later PH02 slice). `notify_view` prunes to the desired scale
-  before requesting, so a stale-scale image is never drawn; pages
-  without a matching slot draw as blank grey rectangles.
+- `cache` (dynamic array of `struct taos_slot`, with `cache_n`,
+  `cache_bytes` and `cache_budget`): retained page images keyed by
+  document revision, page, scale and rotation (0 until the PH02
+  rotation slice). Each entry accounts `stride × height × 4`
+  bytes (overflow-checked); the budget is `TAOS_CACHE_MAX_BYTES`
+  (128 MiB). `taos_viewer_set_image` installs, then evicts
+  least-recently-used entries — wanted pages (visible plus one
+  neighbour on each side) last — until the budget holds; one
+  image larger than the budget is retained alone. The revision
+  bumps on every reset/`set_page_sizes`, which also empties the
+  cache. Draw and `has_page` lookups touch the LRU clock and
+  match the desired scale exactly, so a stale-scale or
+  stale-revision image is never drawn; pages without a matching
+  entry draw as blank grey rectangles.
 - Notification coalescing: `notified_first`/`notified_last`/
   `notified_scale` record the visible range and scale last handed
   to `on_view`, so repeated draws at one size, and scrolls that do

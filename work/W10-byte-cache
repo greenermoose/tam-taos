@@ -1,0 +1,68 @@
+W10 BYTE-ACCOUNTED PAGE CACHE
+
+Date: 2026-12-18
+AI harness: Muse Code 1.5.1
+AI model: muse-ember-1.1
+Commits: code, tests and this record land together in the
+0.1.3 commit on dev
+Continues: W9
+
+GUIDANCE
+
+  Fred: "do the next work slice of tam-taos" (after a plan for
+  the slice was approved with "go"). The plan proposed a
+  128 MiB cache budget and stated as its highest-risk
+  assumption that "go" meant Fred had tried the 0.1.2
+  graphical build or waived it; he approved the plan, so
+  the slice proceeded in WHATNOW order: byte-accounted
+  cache first, rotation next.
+
+DONE
+
+  - Byte-accounted page cache (0.1.3): the viewer's 8
+    fixed slots are replaced by a dynamic cache keyed by
+    document revision, page, scale and rotation (0 until
+    the rotation slice). Entries account stride*height*4
+    bytes, overflow-checked, against a 128 MiB budget
+    (TAOS_CACHE_MAX_BYTES); eviction is LRU with wanted
+    pages (visible +/- 1) evicted last, and one image
+    larger than the budget is retained alone so extreme
+    screenshots still work. Draw and has_page lookups
+    touch the LRU clock and match the desired scale
+    exactly, so stale-scale pixels are never drawn.
+  - Persistent worker (src/main.c): one long-lived thread
+    owns its Poppler document between jobs. An open job
+    closes the old document, opens the new one and drops
+    the password copy; render jobs carry no path or
+    password and never reopen. The worker waits for the
+    UI to consume each result before publishing the next,
+    and batches carry the viewer revision alongside the
+    generation; results from either mismatch are
+    discarded. Shutdown signals, joins the worker, then
+    frees the viewer, pending result and queue.
+  - Tests first, failing on the missing API: test_viewer
+    now checks budget eviction counts, LRU victim choice,
+    wanted-page protection, scale and rotation keys, the
+    oversized-image-alone case and revision clearing (via
+    taos_viewer_cache_bytes and taos_viewer_revision).
+    The old visible +/- 1 retention expectation is
+    updated: retention is now legitimate caching.
+  - Validation: make test and make sanitize pass
+    (headless check outside the sandbox); writer
+    experiment passes; dev build installed to the local
+    prefix for Fred's try (undo: make uninstall).
+    VERSION 0.1.3; README, ROADMAP, P02 and
+    arch/data-structures.md updated together.
+
+FAILED
+
+  - Nothing beyond the expected first test build failure
+    on the not-yet-existing cache API, which the
+    implementation then satisfied.
+
+HANDOFF
+
+  - Fred tries the cache increment (WHATNOW lists what).
+    Next PH02 slices: view rotation, then tiling; the
+    1,000-page and fractional-scale checks close PH02
+    at 0.2.0.
