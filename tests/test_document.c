@@ -448,6 +448,92 @@ int main(void)
 		doc = NULL;
 	}
 
+	/* PH02 acceptance (0.1.9): the generated 1,000-page fixture
+	 * cycles the three multi.pdf sizes. The size table, spot
+	 * texts, fractional-scale dimensions (ceil of points x scale,
+	 * swapped at 90/270) and tile/whole agreement at fractional
+	 * scales and rotations are pinned here; the viewer stack over
+	 * the same page count is pinned in test_viewer.c. */
+	CHECK(taos_document_open("tests/fixtures/thousand.pdf", NULL, &doc,
+		    err, sizeof(err)) == TAOS_OPEN_OK);
+	CHECK(doc != NULL);
+	if (doc != NULL) {
+		static const double TW[3] = { 612, 792, 306 };
+		static const double TH[3] = { 792, 612, 396 };
+		CHECK(taos_document_n_pages(doc) == 1000);
+		double *ws = NULL, *hs = NULL;
+		int npages = 0;
+		CHECK(taos_document_page_sizes(doc, &ws, &hs, &npages));
+		CHECK(npages == 1000 && ws != NULL && hs != NULL);
+		if (ws != NULL && hs != NULL && npages == 1000) {
+			bool pattern = true;
+			for (int i = 0; i < npages; i++)
+				if (ws[i] != TW[i % 3] || hs[i] != TH[i % 3])
+					pattern = false;
+			CHECK(pattern);
+		}
+		free(ws);
+		free(hs);
+		char *t0 = taos_document_page_text(doc, 0);
+		CHECK(t0 != NULL &&
+			strstr(t0, "tam-taos thousand page 1") != NULL);
+		free(t0);
+		char *t500 = taos_document_page_text(doc, 499);
+		CHECK(t500 != NULL &&
+			strstr(t500, "tam-taos thousand page 500") != NULL);
+		free(t500);
+		char *t1000 = taos_document_page_text(doc, 999);
+		CHECK(t1000 != NULL &&
+			strstr(t1000, "tam-taos thousand page 1000") != NULL);
+		free(t1000);
+		/* Page 1000 is 612x792 (999 % 3 == 0): at 1.25 it is
+		 * 765x990, turned 90 it is 990x765. Page 999 is
+		 * 306x396 (998 % 3 == 2): at 0.75 turned 270 the
+		 * unturned 230x297 ceils swap to 297x230. */
+		struct taos_image fimg = { 0 };
+		CHECK(taos_document_render(doc, 999, 1.25, 0, &fimg, err,
+			    sizeof(err)));
+		CHECK(fimg.w == 765 && fimg.h == 990 && fimg.px != NULL);
+		taos_image_free(&fimg);
+		CHECK(taos_document_render(doc, 999, 1.25, 90, &fimg, err,
+			    sizeof(err)));
+		CHECK(fimg.w == 990 && fimg.h == 765 && fimg.px != NULL);
+		taos_image_free(&fimg);
+		CHECK(taos_document_render(doc, 998, 0.75, 270, &fimg,
+			    err, sizeof(err)));
+		CHECK(fimg.w == 297 && fimg.h == 230 && fimg.px != NULL);
+		taos_image_free(&fimg);
+		/* Repeated zoom over fractional scales: every render
+		 * lands on the ceiled size with a white corner. */
+		static const double zoom_scales[] = { 0.5, 0.75, 1.0,
+			1.25, 1.5, 2.0 };
+		for (size_t zi = 0; zi < sizeof(zoom_scales) /
+			sizeof(zoom_scales[0]); zi++) {
+			double s = zoom_scales[zi];
+			/* 612*s and 792*s are integral at every
+			 * scale listed, so ceil changes nothing. */
+			int ew = (int)(612.0 * s);
+			int eh = (int)(792.0 * s);
+			CHECK(taos_document_render(doc, 501, s, 0,
+				    &fimg, err, sizeof(err)));
+			CHECK(fimg.w == ew && fimg.h == eh &&
+				fimg.px != NULL &&
+				(fimg.px[0] & 0xffffffu) == 0xffffffu);
+			taos_image_free(&fimg);
+		}
+		/* Pixel sharpness at fractional scales: tiled
+		 * assembly stays pixel-identical to the whole
+		 * render at 1.25 turned 90 and at 0.75 turned 270
+		 * (page 998 in 1-based terms is index 997, the
+		 * 792x612 landscape page of the cycle). */
+		CHECK(check_tiles_match_whole(doc, 999, 1.25, 90, 317,
+			    211) > 4);
+		CHECK(check_tiles_match_whole(doc, 997, 0.75, 270, 317,
+			    211) > 4);
+		taos_document_free(doc);
+		doc = NULL;
+	}
+
 	/* Password fixture: no password and wrong password both ask;
 	 * the right one opens. */
 	CHECK(taos_document_open("tests/fixtures/password.pdf", NULL, &doc,

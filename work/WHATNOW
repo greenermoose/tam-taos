@@ -3,74 +3,75 @@ WHATNOW
 What tam-taos is doing now and what comes next. Read this first;
 revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-18, with W15
+Updated: 2026-12-18, with W16
 
 STATE
 
-  Version 0.1.8 on dev (interim PH02 milestone; PH01 accepted at
+  Version 0.1.9 on dev (interim PH02 milestone; PH01 accepted at
   0.1.0 in W5, 0.1.1 in W5, 0.1.2 in W8, 0.1.3 in W10, 0.1.4 in
-  W11, 0.1.5 in W12, 0.1.6 in W13, 0.1.7 in W14). Fred confirmed view rotation works on
-  0.1.5; no rotation retry is outstanding. PH02 is in
-  progress toward 0.2.0: all pages form one continuous stack at a
-  single scale (12pt logical gap, centred horizontally in W8).
-  Wheel and arrow scrolling cross page boundaries; the current
-  page is the one at the viewport centre. Fit modes size against
-  a reference page (page jumps and Fit clicks), so scrolling to
-  a differently sized page does not refit. Zoom, fit changes
-  and resizes preserve the centre stack point. The worker
-  returns all page sizes on open and renders wanted batches
-  (visible, then previous, then next) one job at a time; jobs
-  already cached at the desired scale are filtered out and
-  stale generations or revisions are discarded. Retention is
-  the byte-accounted cache (128 MiB, keyed by revision, page,
-  scale and rotation; LRU eviction, wanted pages last; one
-  oversized image retained alone). One persistent worker
-  thread owns its document between jobs, so renders no longer
-  reopen the file per page; pending pages draw blank grey.
-  View rotation (W11) is display-only: R or Rotate steps
-  0/90/180/270 clockwise on top of each page's own /Rotate,
-  persists across documents, and preserves the centre page
-  and its fraction within the page. The canvas takes
-  keyboard focus when a document opens (W12), so canvas
-  keys work at once; tam-atom focus otherwise moves only
-  by Tab/Shift-Tab and a click does not focus the canvas.
-  Oversized pages render and cache in 1024px tiles (W13):
-  worker jobs carry one tile, the cache key gains the tile
-  origin and displayed page size, wanted tiles are the visible
-  ones plus the neighbours' nearest bands, missing tiles draw
-  grey individually, and notification coalescing includes
-  scroll and viewport size so moving inside a page requests
-  its new tiles. Whole-page renders keep the 64 MP bound (the
-  screenshot path); tiles are bounded themselves.
-  Left/Right scroll horizontally inside a page wider than
-  the viewport and page-jump at the edges (W14, 0.1.7);
-  before that they were page jumps only, which reset the
-  horizontal offset. Oversized pages place by scroll
-  offset alone in the draw (W15, 0.1.8): centring them first
-  made the leftmost strip unreachable at scroll_x 0.
+  W11, 0.1.5 in W12, 0.1.6 in W13, 0.1.7 in W14, 0.1.8 in W15).
+  Fred confirmed view rotation works on 0.1.5 and accepted the
+  oversized tiling trial on 0.1.8 ("Works great"); no rotation
+  or tiling retry is outstanding. PH02 is in progress toward
+  0.2.0: all pages form one continuous stack at a single scale
+  (12pt logical gap, centred horizontally in W8, oversized
+  pages placed by scroll offset alone in W15). Wheel and arrow
+  scrolling cross page boundaries; Left/Right scroll inside a
+  page wider than the viewport and page-jump at its edges
+  (W14); the current page is the one at the viewport centre.
+  Fit modes size against a reference page (page jumps and Fit
+  clicks), so scrolling to a differently sized page does not
+  refit. Zoom, fit changes and resizes preserve the centre
+  stack point. The worker returns all page sizes on open and
+  renders wanted batches (visible, then previous, then next)
+  one job at a time; jobs already cached at the desired scale
+  are filtered out and stale generations or revisions are
+  discarded. Retention is the byte-accounted cache (128 MiB,
+  keyed by revision, page, scale and rotation; LRU eviction,
+  wanted pages last; one oversized image retained alone).
+  One persistent worker thread owns its document between
+  jobs, so renders no longer reopen the file per page;
+  pending pages draw blank grey. View rotation (W11) is
+  display-only: R or Rotate steps 0/90/180/270 clockwise on
+  top of each page's own /Rotate, persists across documents,
+  and preserves the centre page and its fraction within the
+  page. The canvas takes keyboard focus when a document
+  opens (W12), so canvas keys work at once. Oversized pages
+  render and cache in 1024px tiles (W13); notification
+  coalescing includes scroll and viewport size so moving
+  inside a page requests its new tiles.
+  W16 landed the PH02 acceptance checks as 0.1.9 (no code
+  change): the generated 1,000-page mixed-size fixture
+  thousand.pdf exercised in test_document, test_viewer and
+  the headless tam-pane check (scale-150 and page-1000
+  screenshots, --exit-after over the long document). make
+  test and make sanitize pass; the dev build is installed.
   See ROADMAP.md and plans/P02-viewport.md.
 
 NEXT
 
-  1. Next PH02 work: the 1,000-page and fractional-scale
-     acceptance checks close PH02 at 0.2.0. The oversized
-     tiling trial is accepted by Fred on 0.1.8 (2026-12-18,
-     "Works great"); the 0.1.3 cache trial (W10) is still
-     open separately.
+  1. Fred tries 0.1.9 graphically (see WAITING FOR FRED). On
+     his confirmation, bump to 0.2.0 as the PH02 acceptance
+     (VERSION, README, ROADMAP, P02) and record it; then the
+     next phase is PH03 (find, selection, document
+     navigation, plans/P03-discovery.md).
 
 WAITING FOR FRED
 
-  Nothing outstanding on tiling. The W10 scroll-resize and
-  zoom checks still apply when next convenient, as do the
-  password and error paths from PH01 (password.pdf password
-  in tests/test_document.c). Undo: make uninstall in this
-  repo.
+  Try 0.1.9 (installed; undo: make uninstall in this repo):
+  open tests/fixtures/thousand.pdf, jump between the first,
+  middle and last pages, zoom in and out, turn with R, and
+  close the window while pages are still rendering; sharp
+  text at the fractional zoom scales is part of the check.
+  The W10 scroll-resize and zoom checks still apply when
+  next convenient, as do the password and error paths from
+  PH01 (password.pdf password in tests/test_document.c).
 
 WATCH OUT
 
   No Python, in tests, fixtures or playpen either: write scripts
   in Lua 5.5. tests/make-fixtures.lua regenerates multi.pdf,
-  long.pdf, rotated.pdf and oversized.pdf.
+  long.pdf, rotated.pdf, oversized.pdf and thousand.pdf.
 
   The dependency list is fixed (arch/dependencies.md). Versions:
   bump the patch for each landed interim milestone (0.1.1,

@@ -6,7 +6,8 @@
   0.1.4 = W11 view rotation; 0.1.5 = W12 canvas focus on open;
   0.1.6 = W13 tiling oversized pages;
   0.1.7 = W14 horizontal arrow scrolling;
-  0.1.8 = W15 oversized draw placement)
+  0.1.8 = W15 oversized draw placement;
+  0.1.9 = W16 PH02 acceptance checks)
 - **Phase:** PH02
 
 ## Goal
@@ -130,6 +131,23 @@ Make normal long-document reading responsive.
   centred. Fred accepted the oversized tiling trial on
   0.1.8 (2026-12-18, "Works great"); the W10 cache trial
   remains open separately.
+
+- 2026-12-18 (W16): the PH02 acceptance checks landed as 0.1.9.
+  A generated 1,000-page fixture cycling the three mixed sizes
+  (`tests/fixtures/thousand.pdf`, from make-fixtures.lua) is
+  exercised in test_document (size table, spot texts,
+  fractional-scale and rotated render sizes, repeated zoom,
+  tiled assembly pixel-identical at 1.25/90 and 0.75/270) and
+  test_viewer (stack tops over 1,000 pages, end clamp, bounded
+  wanted set, fractional fit-width and zoom steps, a 120-jump
+  navigation churn that keeps the cache within budget, and
+  quarter turns at the stack end). The headless tam-pane check
+  adds a 1.5-scale screenshot, a page-1000 screenshot and the
+  --exit-after window over the 1,000-page document. `make test`
+  and `make sanitize` pass (LeakSanitizer stays off for the
+  library font caches, as before). PH02 acceptance at 0.2.0
+  still awaits Fred's graphical trial of 0.1.9; nothing in the
+  checks needed a code change.
 
 ## Acceptance
 

@@ -1,0 +1,61 @@
+W16 PH02 ACCEPTANCE CHECKS
+
+Date: 2026-12-18
+AI harness: Muse Code 1.5.1
+AI model: muse-ember-1.1
+Commits: code, tests and this record land together in the
+0.1.9 commit on dev
+Continues: W15
+
+GUIDANCE
+
+  Fred: "do the next work slice of tam-taos"
+
+DONE
+
+  - The next PH02 slice in WHATNOW was its acceptance checks:
+    a 1,000-page generated document, repeated zoom and fast
+    navigation, mixed page sizes, 90/180/270 rotation, cache
+    and job bounds, and 1x/fractional-scale sharpness (P02).
+  - Fixture: make-fixtures.lua now also writes thousand.pdf,
+    1,000 pages cycling the three multi.pdf sizes, one known
+    line per page. The other fixtures regenerate unchanged.
+  - test_document pins the 1,000-page size table and spot
+    texts (pages 1, 500, 1000), ceiled render sizes at 1.25,
+    0.75 and rotations 90/270, repeated zoom over six scales,
+    and tiled assembly pixel-identical to the whole render
+    at 1.25 turned 90 and 0.75 turned 270.
+  - test_viewer pins a 1,000-page stack: stack tops, the end
+    clamp (the last page is 198px taller than the viewport
+    at 1.25), a wanted set of at most 2 pages and tiles in
+    the last two pages, fractional fit-width (765px over
+    612pt = 1.25) and zoom steps, a 120-jump churn publishing
+    at each stop under a 90,000-byte budget (cache stays
+    within it throughout), and quarter turns at the end.
+  - Headless check (tam-pane): screenshots of the plain page
+    at scale 150 and of page 1000, plus the --exit-after
+    window now over the 1,000-page document.
+  - Validation: make test and make sanitize pass (run
+    outside the sandbox for the Wayland headless check).
+    LeakSanitizer stays off, as before, for the library
+    font caches. Dev build installed to the local prefix
+    (undo: make uninstall). No code change was needed.
+    VERSION 0.1.9; README, ROADMAP, P02 (W16 note) and
+    WHATNOW updated together.
+
+FAILED
+
+  - The first unit run failed two new checks, both wrong
+    expectations of mine, not code bugs: extracted page-1
+    text has no trailing newline to match, and goto_page
+    aligns the last page top rather than clamping to the
+    stack end when the page is taller than the viewport.
+    The checks now pin the observed behaviour.
+
+HANDOFF
+
+  - Fred tries 0.1.9 graphically: open thousand.pdf, jump
+    between the first, middle and last pages, zoom in and
+    out, turn with R, and close while pages are rendering.
+    On his confirmation PH02 accepts at 0.2.0. The 0.1.3
+    cache trial (W10) still remains open separately.

@@ -15,6 +15,9 @@
 -- oversized.pdf: one 4000x5000pt page, for the tiling slice
 -- (0.1.6): at any real zoom its rendered size exceeds one tile,
 -- and at high zoom it exceeds the whole-page render bound.
+-- thousand.pdf: 1,000 pages cycling the three multi.pdf sizes,
+-- "tam-taos thousand page N" on page N, for the PH02 acceptance
+-- checks (long stack, fast navigation, mixed sizes).
 -- plain.pdf and password.pdf are not regenerated here.
 
 local FONT = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
@@ -97,6 +100,14 @@ for i = 1, 24 do
         x = 72, y = 720, size = 24 }
 end
 
+local THOUSAND = {}
+for i = 1, 1000 do
+    local s = MULTI[(i - 1) % #MULTI + 1]
+    THOUSAND[i] = { w = s.w, h = s.h,
+        text = "tam-taos thousand page " .. i,
+        x = s.x, y = s.y, size = s.size }
+end
+
 local dir = (arg[0]:match("^(.*)/[^/]+$") or ".") .. "/fixtures/"
 -- 612x792 with /Rotate 90; the black square sits at page points
 -- (72, 72), the bottom-left corner before the page's own rotation.
@@ -114,3 +125,4 @@ write_file(dir .. "multi.pdf", build_pdf(page_objects(MULTI)))
 write_file(dir .. "long.pdf", build_pdf(page_objects(LONG)))
 write_file(dir .. "rotated.pdf", build_pdf(page_objects(ROTATED)))
 write_file(dir .. "oversized.pdf", build_pdf(page_objects(OVERSIZED)))
+write_file(dir .. "thousand.pdf", build_pdf(page_objects(THOUSAND)))

@@ -532,6 +532,133 @@ int main(void)
 	CHECK(rn > 0);
 	CHECK(rx1 - rx0 + 1 >= v.view_w - 2);
 
+	/* PH02 acceptance (0.1.9): a 1,000-page mixed-size stack.
+	 * The page count and sizes mirror tests/fixtures/thousand.pdf
+	 * (the document side is pinned in test_document.c); here the
+	 * stack tops, end clamp, wanted-set bound, fractional-scale
+	 * fit/zoom and cache bound under fast navigation are pinned. */
+	{
+		enum { NP = 1000 };
+		double *aws = malloc((size_t)NP * sizeof(double));
+		double *ahs = malloc((size_t)NP * sizeof(double));
+		CHECK(aws != NULL && ahs != NULL);
+		if (aws != NULL && ahs != NULL) {
+			for (int i = 0; i < NP; i++) {
+				aws[i] = PAGE_WS[i % 3];
+				ahs[i] = PAGE_HS[i % 3];
+			}
+			/* Expected stack top of page 500: sum of
+			 * the effective heights and 12pt gaps of
+			 * the 500 pages before it. */
+			double top500 = 0;
+			for (int i = 0; i < 500; i++)
+				top500 += PAGE_HS[i % 3] + 12.0;
+			taos_viewer_set_page_sizes(&v, NP, aws, ahs);
+			v.cache_budget = TAOS_CACHE_MAX_BYTES;
+			v.mode = TAOS_ZOOM;
+			v.zoom_scale = 1.25; /* fractional device scale */
+			taos_viewer_set_view_size(&v, 612, 792);
+			CHECK(taos_viewer_desired_scale(&v) > 1.249 &&
+				taos_viewer_desired_scale(&v) < 1.251);
+			/* Jump to the last page: its top aligns
+			 * with the viewport top. The last page is
+			 * 990 device px tall at 1.25, 198px more
+			 * than the 792px viewport, so scrolling to
+			 * the end clamps 198px past the top; a
+			 * second huge scroll stays there and the
+			 * centre page is the last page. */
+			taos_viewer_goto_page(&v, 999);
+			CHECK(taos_viewer_page(&v) == 999);
+			CHECK(v.page_top_pt[500] == top500);
+			int end_y = v.scroll_y;
+			taos_viewer_scroll_by(&v, 0, 1000000);
+			CHECK(v.scroll_y == end_y + 198);
+			taos_viewer_scroll_by(&v, 0, 1000000);
+			CHECK(v.scroll_y == end_y + 198);
+			CHECK(taos_viewer_page(&v) == 999);
+			/* The wanted set at the end is bounded:
+			 * the visible last page plus at most the
+			 * previous neighbour, at the fractional
+			 * scale. Tiles likewise stay in the last
+			 * two pages. */
+			int aw_pages[8];
+			double aw_scale = 0;
+			int awn = taos_viewer_wanted_pages(&v, aw_pages,
+				8, &aw_scale);
+			CHECK(awn >= 1 && awn <= 2);
+			CHECK(aw_pages[0] == 999);
+			CHECK(aw_scale > 1.249 && aw_scale < 1.251);
+			struct taos_tile atiles[64];
+			double at_scale = 0;
+			int atn = taos_viewer_wanted_tiles(&v, atiles,
+				64, &at_scale);
+			CHECK(atn >= 1 && atn <= 64);
+			bool at_in_range = true;
+			for (int i = 0; i < atn && i < 64; i++)
+				if (atiles[i].page < 998 ||
+					atiles[i].page > 999)
+					at_in_range = false;
+			CHECK(at_in_range);
+			/* Middle of the stack by fast jump. */
+			taos_viewer_goto_page(&v, 500);
+			CHECK(taos_viewer_page(&v) == 500);
+			CHECK(v.page_top_pt[500] == top500);
+			/* Fractional fit-width: a 765px viewport
+			 * over the 612pt reference page 502
+			 * (index 501) fits at exactly 1.25. */
+			taos_viewer_goto_page(&v, 501);
+			taos_viewer_set_view_size(&v, 765, 792);
+			taos_viewer_set_fit_mode(&v, TAOS_FIT_WIDTH);
+			ds = taos_viewer_desired_scale(&v);
+			CHECK(ds > 1.249 && ds < 1.251);
+			/* One zoom step from the fractional fit:
+			 * 1.25 x 1.25. */
+			taos_viewer_zoom_step(&v, 1);
+			ds = taos_viewer_desired_scale(&v);
+			CHECK(ds > 1.56 && ds < 1.57);
+			taos_viewer_zoom_step(&v, -1);
+
+			/* Fast navigation churn: jump around the
+			 * stack and publish a 100x100 image (40,000
+			 * bytes) at the current page and scale on
+			 * every stop, under a 90,000-byte budget.
+			 * The cache must stay within budget after
+			 * every publish, however fast the jumps. */
+			v.mode = TAOS_ZOOM;
+			v.zoom_scale = 1.25;
+			taos_viewer_set_view_size(&v, 612, 792);
+			v.cache_budget = 90000;
+			bool churn_bounded = true;
+			for (int iter = 0; iter < 120; iter++) {
+				int target = (iter * 37 + 11) % NP;
+				taos_viewer_goto_page(&v, target);
+				struct taos_image churn =
+					solid_image(100, 100, 0xff101010u);
+				if (churn.px == NULL) {
+					churn_bounded = false;
+					break;
+				}
+				taos_viewer_set_image(&v, &churn,
+					target, 1.25);
+				if (taos_viewer_cache_bytes(&v) > 90000)
+					churn_bounded = false;
+			}
+			CHECK(churn_bounded);
+			/* Quarter turns at the stack end keep the
+			 * centre page last at every rotation. */
+			v.cache_budget = TAOS_CACHE_MAX_BYTES;
+			taos_viewer_goto_page(&v, 999);
+			for (int step = 0; step < 4; step++) {
+				taos_viewer_rotate_step(&v, 1);
+				CHECK(taos_viewer_page(&v) == 999);
+			}
+			CHECK(taos_viewer_rotation(&v) == 0);
+			taos_viewer_set_rotation(&v, 0);
+		}
+		free(aws);
+		free(ahs);
+	}
+
 	taos_viewer_free(&v);
 	atom_shutdown();
 	if (failures == 0)

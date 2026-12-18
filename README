@@ -10,7 +10,7 @@ Follows the tam-idol 1.8.1 standard.
 
 STATUS
 
-  Version 0.1.8 (interim PH02 milestone toward 0.2.0). tam-taos
+  Version 0.1.9 (interim PH02 milestone toward 0.2.0). tam-taos
   opens a local PDF on tam-pane and renders it through Poppler
   and Cairo on a canvas, with a password prompt for encrypted
   files. PH02 is in progress: live window fitting, page
@@ -27,7 +27,11 @@ STATUS
   zoom instead of failing; Left/Right scroll horizontally
   inside a page wider than the viewport (0.1.7); oversized
   pages place by scroll offset alone so both edges are
-  reachable (0.1.8).
+  reachable (0.1.8). The PH02 acceptance checks landed in
+  0.1.9: a generated 1,000-page mixed-size fixture exercised
+  for stack navigation, fast page jumps, repeated zoom at
+  fractional scales, quarter-turn rotation and the bounded
+  cache, on the unit tests and the headless tam-pane check.
   ROADMAP.md gives the path to 1.0.0.
 
 GOAL
