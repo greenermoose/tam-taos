@@ -1,0 +1,47 @@
+W4 PH01 ACCEPTANCE READINESS
+
+Date: 2026-12-18
+AI harness: Muse Code 1.5.0-R11039.1
+AI model: muse-ember-1.1
+Commits: this record and WHATNOW land together; no code change
+Continues: W3
+
+GUIDANCE
+
+  Fred: "do the next work slice of tam-taos" (after a plan for
+  the slice was approved with "go").
+
+DONE
+
+  - Re-verified every agent-side PH01 acceptance item fresh at
+    30c83a9, the W3 commit: make test and make sanitize pass
+    (unit tests, offscreen viewer test, version check, headless
+    tam-pane window). The headless check ran outside the agent
+    sandbox, as Wayland socket binding requires.
+  - Writer experiment re-run on both playpen fixtures
+    (uncompressed and Flate): output reopens in Poppler with
+    "tam-taos rewritten" and 20000 green pixels, pdftotext
+    corroborates the new text, input md5s unchanged.
+  - Install contract proven in a temporary prefix: install,
+    --version agrees with VERSION, uninstall removes the
+    binary, make clean leaves a clean tree.
+  - Rebuilt and installed the dev build to the default local
+    prefix, so Fred can try the graphical window with a short
+    command. Undo is make uninstall in this repo. An offscreen
+    --screenshot render of the plain fixture was verified.
+  - PH01 is not marked done: VERSION stays 0.0.0 and P01 and
+    ROADMAP statuses are unchanged until Fred tries the
+    graphical build (see WHATNOW).
+
+FAILED
+
+  - Nothing. No check failed at the W3 commit, so this slice
+    needed no code change.
+
+HANDOFF
+
+  - PH01 acceptance now waits only on Fred's graphical try.
+    WHATNOW lists exactly what to try and the limits to
+    expect. On his acceptance, the next slice bumps VERSION
+    to 0.1.0 and updates P01 and ROADMAP together; PH02
+    starts after that.

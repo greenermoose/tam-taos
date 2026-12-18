@@ -3,11 +3,11 @@ WHATNOW
 What tam-taos is doing now and what comes next. Read this first; revise
 it at the end of every session (work/README-work).
 
-Updated: 2026-12-18, with W3
+Updated: 2026-12-18, with W4
 
 STATE
 
-  Version 0.0.0 on dev. PH01 is in progress (W2, W3): tam-taos
+  Version 0.0.0 on dev. PH01 is in progress (W2, W3, W4): tam-taos
   opens a local PDF in a tam-atom window under tam-pane and
   renders page 1 through Poppler and Cairo on a canvas, on a
   worker thread. Encrypted files prompt for a password. The
@@ -15,21 +15,31 @@ STATE
   it replaces one text operand and one image placement in
   uncompressed and Flate fixtures, serializes by verbatim copy
   with recomputed xref, and the output reopens in Poppler with
-  the input bytes unchanged. make test and make sanitize pass.
-  See ROADMAP.md and plans/P01-foundation.md.
+  the input bytes unchanged. W4 re-verified every agent-side
+  PH01 acceptance item fresh at the W3 commit (make test,
+  make sanitize, writer experiment, temporary-prefix install
+  contract) and installed a dev build to the local prefix for
+  Fred's try. See ROADMAP.md and plans/P01-foundation.md.
 
 NEXT
 
-  1. Complete PH01 acceptance with Fred: he tries the graphical
-     build of 0.1.0, then bump VERSION to 0.1.0 and update the
-     P01 plan and ROADMAP status together.
+  1. Fred tries the graphical build (WAITING FOR FRED). On his
+     acceptance, bump VERSION to 0.1.0 and update the P01 plan
+     and ROADMAP status together in that slice.
   2. After acceptance, start PH02 (plans/P02-viewport.md):
      live window fitting, scrolling, zoom and page cache.
 
 WAITING FOR FRED
 
-  Interactive acceptance of 0.1.0. The writer experiment has
-  landed and its checks pass; nothing else blocks PH01.
+  Interactive acceptance of 0.1.0: try the graphical build.
+  Run tam-taos on tests/fixtures/plain.pdf (renders page 1,
+  fitted into a fixed 1000x680 box; first page only and no
+  scrolling or zoom yet are expected PH01 limits, PH02 work),
+  on a missing path and a corrupt file (handled without
+  crashing), and on tests/fixtures/password.pdf (prompts;
+  cancel and a wrong password re-prompt, the fixture password
+  in tests/test_document.c opens it). Close the window.
+  Undo for the local install is make uninstall in this repo.
 
 WATCH OUT
 
