@@ -21,6 +21,10 @@ export TIMING
 MAKE_TIMER  := $(if $(wildcard $(CURDIR)/tools/make-timer.lua),$(LUA) $(CURDIR)/tools/make-timer.lua,)
 RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,)
 RUN_STAGE    = $(if $(MAKE_TIMER),$(MAKE_TIMER) run,sh -c 'shift; exec "$$@"' _)
+RUN_EACH     = $(if $(MAKE_TIMER),$(MAKE_TIMER) each,sh -c 'shift; for c; do sh -c "$$c" || exit 1; done' _)
+# Build stages use every CPU, or share the jobs of an outer "make -j".
+JOBS        ?= $(shell nproc)
+PAR          = $(if $(findstring jobserver,$(MAKEFLAGS)),,-j$(JOBS))
 
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
@@ -29,7 +33,7 @@ TAM_PANE ?= ../tam-pane/build/tam-pane
 
 export PKG_CONFIG_PATH := $(HOME)/.local/lib/pkgconfig$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH))
 PKG_CONFIG ?= pkg-config
-PKGS := tam-atom libtam cairo poppler-glib gio-2.0
+PKGS := tam-atom libtam-keymap libtam cairo poppler-glib gio-2.0
 TAOS_CFLAGS := $(shell $(PKG_CONFIG) --cflags $(PKGS))
 TAOS_LIBS := $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm -lpthread
 
@@ -57,7 +61,7 @@ all:
 	+@$(RUN_SESSION) "tam-taos: all" $(MAKE) --no-print-directory _all
 
 _all:
-	+@$(RUN_STAGE) "Build tam-taos" $(MAKE) --no-print-directory $(B)/tam-taos
+	+@$(RUN_STAGE) "Build tam-taos" $(MAKE) $(PAR) --no-print-directory $(B)/tam-taos
 
 $(VERSION_H): VERSION
 	@mkdir -p $(@D)
@@ -94,8 +98,8 @@ test:
 	+@$(RUN_SESSION) "tam-taos: test" $(MAKE) --no-print-directory _test
 
 _test:
-	+@$(RUN_STAGE) "Build tests and tam-taos" $(MAKE) --no-print-directory $(TESTS) $(B)/tam-taos
-	@$(RUN_STAGE) "Unit tests" sh -c 'for t in "$$@"; do "$$t" || exit 1; done' _ $(TESTS)
+	+@$(RUN_STAGE) "Build tests and tam-taos" $(MAKE) $(PAR) --no-print-directory $(TESTS) $(B)/tam-taos
+	@$(RUN_EACH) "Unit tests" $(TESTS)
 	@$(RUN_STAGE) "Version check" sh -c 'test "$$($(B)/tam-taos --version)" = "tam-taos $(VERSION)" || { echo "version: FAILED (tam-taos does not say $(VERSION))"; exit 1; }; echo "version: tam-taos $(VERSION): ok"'
 	@$(RUN_STAGE) "Headless check" sh tests/headless.sh $(B)/tam-taos $(TAM_PANE)
 
@@ -114,7 +118,7 @@ install:
 	+@$(RUN_SESSION) "tam-taos: install" $(MAKE) --no-print-directory _install
 
 _install:
-	+@$(RUN_STAGE) "Build tam-taos" $(MAKE) --no-print-directory $(B)/tam-taos
+	+@$(RUN_STAGE) "Build tam-taos" $(MAKE) $(PAR) --no-print-directory $(B)/tam-taos
 	@$(RUN_STAGE) "Install tam-taos" install -Dm755 $(B)/tam-taos $(DESTDIR)$(BINDIR)/tam-taos
 
 uninstall:
