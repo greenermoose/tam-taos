@@ -1,0 +1,25 @@
+W18 VERSION REBUILD (0.2.1)
+
+Date: 2026-12-27
+AI harness: codex 0.180.0, then Claude Code 2.1.358
+AI model: gpt-6.3-astra, then claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "Reduce duplicated code, shorten clean Grow builds and everyday
+  rebuilds, and make libtam the common foundation for functionality shared
+  across Tamlinux."
+
+  The plan is tamlinux plans/P41-faster-builds.md.
+  Codex began the work and Claude finished it.
+
+DONE
+
+  - A version change recompiles one file. Before, it recompiled all of them.
+  - A change to libtam or tam-atom relinks the program. Before, it did not.
+
+CHECKED
+
+  make all, make test and make sanitize pass.
+
+The measurements are in tamlinux work/W145-faster-builds.

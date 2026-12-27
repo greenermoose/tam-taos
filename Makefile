@@ -47,6 +47,9 @@ PKG_CONFIG ?= pkg-config
 PKGS := tam-atom libtam-keymap libtam cairo poppler-glib gio-2.0
 TAOS_CFLAGS := $(shell $(PKG_CONFIG) --cflags $(PKGS))
 TAOS_LIBS := $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm -lpthread
+# Static archives linked in, so a change to one relinks.
+TAOS_ARCHIVES := $(wildcard $(shell $(PKG_CONFIG) --variable=libdir tam-atom)/libatom.a) \
+	$(shell $(PKG_CONFIG) --variable=archives libtam-keymap)
 
 # Where objects and binaries go; make sanitize uses build/sanitize.
 B ?= build
@@ -56,7 +59,6 @@ VERSION := $(shell tr -d '[:space:]' < VERSION)
 CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wvla \
 	-D_XOPEN_SOURCE=700 -Iinclude -I$(B)/include -Isrc \
-	-DTAOS_VERSION='"$(VERSION)"' \
 	-ffile-prefix-map=$(CURDIR)=. -MMD -MP \
 	$(TAOS_CFLAGS)
 
@@ -80,15 +82,17 @@ $(VERSION_H): VERSION
 		'#ifndef TAOS_VERSION_H' '#define TAOS_VERSION_H' \
 		'#define TAOS_VERSION_STRING "$(VERSION)"' '#endif' > $@
 
-$(B)/obj/%.o: src/%.c $(VERSION_H)
+$(B)/obj/main.o: $(VERSION_H)
+
+$(B)/obj/%.o: src/%.c Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(B)/tam-taos: $(OBJS)
+$(B)/tam-taos: $(OBJS) $(TAOS_ARCHIVES)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(TAOS_LIBS)
 
-$(B)/tests/test_document: tests/test_document.c $(CORE_OBJS)
+$(B)/tests/test_document: tests/test_document.c $(CORE_OBJS) $(TAOS_ARCHIVES)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/test_document.c $(CORE_OBJS) $(TAOS_LIBS)
 
