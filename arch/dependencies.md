@@ -48,7 +48,8 @@ Built and exercised against:
 
 Minimum API requirements: the canvas widget, offscreen windows and
 `atom_win_render` in tam-atom (present since 0.4.11); pkg-config
-modules `tam-atom`, `libtam`, `cairo`, `poppler-glib`, `gio-2.0`.
+modules `libtam`, `libtam-keymap`, `cairo`, `poppler-glib`, `gio-2.0`.
+`tam-atom` is read from `ATOM_PREFIX` (default `$HOME/.local`).
 Direct ELF dependencies of the installed binary are libc, libm,
 libpoppler-glib, libcairo, libgio, libgobject and libglib (plus
 Poppler's own transitive libraries). `make sanitize` runs with

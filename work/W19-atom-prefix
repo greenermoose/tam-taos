@@ -1,0 +1,19 @@
+W19 FIND TAM-ATOM BY FOLDER (0.2.2)
+
+Date: 2026-12-28
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Fred: "yes, add now", to packaging tam-taos in Tamlinux 0.9.2.
+
+DONE
+
+  - The Makefile reads tam-atom from ATOM_PREFIX, not from pkg-config,
+    so a staged build in Grow finds it.
+
+CHECKED
+
+  make test passes. A staged Grow build is recorded in tam-bud
+  work/W153-glot-and-taos.

@@ -44,11 +44,15 @@ TAM_PANE ?= ../tam-pane/build/tam-pane
 
 export PKG_CONFIG_PATH := $(HOME)/.local/lib/pkgconfig$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH))
 PKG_CONFIG ?= pkg-config
-PKGS := tam-atom libtam-keymap libtam cairo poppler-glib gio-2.0
-TAOS_CFLAGS := $(shell $(PKG_CONFIG) --cflags $(PKGS))
-TAOS_LIBS := $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm -lpthread
+# tam-atom is found by folder, not pkg-config: a staged build (Grow) has a
+# tam-atom.pc that names the final folder, not where the files are now.
+ATOM_PREFIX ?= $(HOME)/.local
+ATOM_LIB := $(ATOM_PREFIX)/lib/libatom.a
+PKGS := libtam-keymap libtam cairo poppler-glib gio-2.0
+TAOS_CFLAGS := -I$(ATOM_PREFIX)/include $(shell $(PKG_CONFIG) --cflags $(PKGS))
+TAOS_LIBS := $(ATOM_LIB) $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm -lpthread
 # Static archives linked in, so a change to one relinks.
-TAOS_ARCHIVES := $(wildcard $(shell $(PKG_CONFIG) --variable=libdir tam-atom)/libatom.a) \
+TAOS_ARCHIVES := $(wildcard $(ATOM_LIB)) \
 	$(shell $(PKG_CONFIG) --variable=archives libtam-keymap)
 
 # Where objects and binaries go; make sanitize uses build/sanitize.
