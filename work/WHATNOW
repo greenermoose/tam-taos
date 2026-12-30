@@ -3,9 +3,12 @@ WHATNOW
 What tam-taos is doing now and what comes next. Read this first;
 revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-28, with W19
+Updated: 2026-12-30, with W20
 
 STATE
+
+  0.2.3 on dev (W20): the window starts with the standard header (name,
+  version, close X) from tam-atom 0.6.35, which it now needs.
 
   0.2.2 on dev (W19): the build finds tam-atom by ATOM_PREFIX, so Grow
   can build tam-taos. The program is unchanged. Not installed.

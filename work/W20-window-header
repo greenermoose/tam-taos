@@ -1,0 +1,30 @@
+W20 THE STANDARD WINDOW HEADER (0.2.3)
+
+Date: 2026-12-30
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: this one
+
+GUIDANCE
+
+  Fred: "give that window a header row that includes the name of the
+  program, its version, and a close X all in the same style as the close X
+  that our tam-lets applets use. ... We want every Tamlinux program window to
+  have a standard look and feel in terms of how to know what it is and how to
+  close it." (Tamlinux D370)
+
+DONE
+
+  - The header shows the name of the PDF once it is open.
+
+CHECKED
+
+  - make test and make sanitize.
+
+FAILED
+
+  - The first try lost the margin around the window's contents.
+
+HANDOFF
+
+  - Not yet seen by Fred.

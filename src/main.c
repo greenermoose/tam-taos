@@ -96,6 +96,7 @@ static struct {
 	char *doc_path; /* last successfully opened document (UI side) */
 	int pipe_read, pipe_write;
 	struct taos_viewer viewer;
+	atom_widget *header;
 } app;
 
 /* Append job to the waiting queue. Caller holds app.lock and has
@@ -439,6 +440,27 @@ static void on_open_clicked(atom_widget *w, void *data)
 	start_open();
 }
 
+/* The header every Tamlinux window has, with the place for the viewer below. */
+static atom_widget *window_header(atom_widget *win, atom_widget **header)
+{
+	atom_style(win, "flush");
+	atom_widget *all = atom_box_add(win, ATOM_VERTICAL);
+	atom_box_padding_set(all, 0);
+	atom_box_spacing_set(all, 0);
+	atom_expand(all, 1, 1);
+	*header = atom_win_header_add(all, "tam-taos", TAOS_VERSION_STRING);
+	atom_widget *below = atom_box_add(all, ATOM_VERTICAL);
+	atom_box_padding_set(below, 10);
+	atom_expand(below, 1, 1);
+	return below;
+}
+
+static void header_name(atom_widget *header, const char *path)
+{
+	const char *slash = path != NULL ? strrchr(path, '/') : NULL;
+	atom_win_header_subject_set(header, slash != NULL ? slash + 1 : path);
+}
+
 static void take_result(void)
 {
 	pthread_mutex_lock(&app.lock);
@@ -459,6 +481,7 @@ static void take_result(void)
 			free(app.doc_path);
 			app.doc_path = res->path; /* ownership moves */
 			res->path = NULL;
+			header_name(app.header, app.doc_path);
 		}
 		if (res->page_ws != NULL && res->page_hs != NULL)
 			taos_viewer_set_page_sizes(&app.viewer, res->pages,
@@ -522,7 +545,10 @@ static int screenshot(const char *out_path, const char *pdf_path,
 		return 1;
 	}
 	struct taos_viewer v;
-	taos_viewer_build(&v, win, pdf_path, NULL, NULL, NULL, NULL);
+	atom_widget *header;
+	taos_viewer_build(&v, window_header(win, &header), pdf_path, NULL, NULL,
+		NULL, NULL);
+	header_name(header, pdf_path);
 	int rc = 1;
 	if (pdf_path != NULL) {
 		char err[256] = "";
@@ -663,8 +689,8 @@ int main(int argc, char **argv)
 		fprintf(stderr, "tam-taos: %s\n", atom_error());
 		return 1;
 	}
-	taos_viewer_build(&app.viewer, win, pdf_path, on_open_clicked, NULL,
-		request_view, NULL);
+	taos_viewer_build(&app.viewer, window_header(win, &app.header), pdf_path,
+		on_open_clicked, NULL, request_view, NULL);
 	if (pthread_create(&app.worker, NULL, worker_main, NULL) != 0) {
 		fprintf(stderr, "tam-taos: cannot start worker thread\n");
 		return 1;

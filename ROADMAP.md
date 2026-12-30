@@ -2,7 +2,7 @@
 
 A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 
-- **Current version:** 0.2.2 (`dev`)
+- **Current version:** 0.2.3 (`dev`)
 - **Progress:** PH01 complete at 0.1.0: the native reader foundation
   (window, Poppler/Cairo rendering, build contract) and the writer
   experiment are built, tested and accepted. PH02 in progress toward
