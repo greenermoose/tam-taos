@@ -1,4 +1,4 @@
-#!/usr/bin/env lua
+#!/usr/bin/env lua5.5
 -- make-fixtures.lua: regenerate tests/fixtures/multi.pdf and long.pdf.
 --
 -- Usage: lua tests/make-fixtures.lua   (from any directory; Lua 5.5 only)

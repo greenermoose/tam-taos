@@ -1,4 +1,4 @@
-#!/usr/bin/env lua
+#!/usr/bin/env lua5.5
 -- make-fixtures.lua: generate the writer-experiment fixtures.
 --
 -- Usage: lua playpen/make-fixtures.lua   (from any directory)

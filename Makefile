@@ -14,7 +14,7 @@
 # libtam, system Poppler (poppler-glib), Cairo and GLib/GIO, found
 # through pkg-config. See arch/dependencies.md for versions.
 
-LUA ?= lua
+LUA ?= lua5.5
 TIMING ?= 1
 export TIMING
 
