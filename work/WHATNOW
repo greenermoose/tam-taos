@@ -3,9 +3,13 @@ WHATNOW
 What tam-taos is doing now and what comes next. Read this first;
 revise it at the end of every session (work/README-work).
 
-Updated: 2026-12-30, with W20
+Updated: 2027-01-01, with W22
 
 STATE
+
+  0.2.5 on dev (W22): the build uses the libtam in
+  LIBTAM_PREFIX when you name it, then PKG_CONFIG_PATH, then ~/.local.
+  Before, ~/.local always won. The program is unchanged.
 
   0.2.4 on dev (W21): g, Ctrl+G and Meta+G open the shared Guide.
 

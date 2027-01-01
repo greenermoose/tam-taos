@@ -46,7 +46,7 @@ GOAL
 BUILDING AND USING
 
   Needs a C17 compiler, Make, pkg-config, tam-atom and libtam under
-  $HOME/.local, and the system Poppler, Cairo and GLib development
+  ATOM_PREFIX and LIBTAM_PREFIX (default $HOME/.local), and the system Poppler, Cairo and GLib development
   files (see arch/dependencies.md for tested versions).
 
     make          build build/tam-taos

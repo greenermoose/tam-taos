@@ -42,7 +42,14 @@ BINDIR ?= $(PREFIX)/bin
 # A tam-pane build for the headless check; skipped when it is missing.
 TAM_PANE ?= ../tam-pane/build/tam-pane
 
-export PKG_CONFIG_PATH := $(HOME)/.local/lib/pkgconfig$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH))
+# Where libtam is: LIBTAM_PREFIX when you name it, then PKG_CONFIG_PATH, then
+# the development install in ~/.local.
+ifneq ($(LIBTAM_PREFIX),)
+ifeq ($(wildcard $(LIBTAM_PREFIX)/lib/pkgconfig/libtam.pc),)
+$(error LIBTAM_PREFIX=$(LIBTAM_PREFIX) has no lib/pkgconfig/libtam.pc)
+endif
+endif
+export PKG_CONFIG_PATH := $(if $(LIBTAM_PREFIX),$(LIBTAM_PREFIX)/lib/pkgconfig:)$(if $(PKG_CONFIG_PATH),$(PKG_CONFIG_PATH):)$(HOME)/.local/lib/pkgconfig
 PKG_CONFIG ?= pkg-config
 # tam-atom is found by folder, not pkg-config: a staged build (Grow) has a
 # tam-atom.pc that names the final folder, not where the files are now.
