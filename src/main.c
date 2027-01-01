@@ -639,6 +639,26 @@ static void usage(FILE *out)
 		"                [--page N]] [--exit-after MS] [FILE.pdf]\n");
 }
 
+static void show_guide(void *data)
+{
+	static const tam_tui_action_t rows[] = {
+		{"next", "Next page", {"Page Down", "Space"}, 0},
+		{"prior", "Previous page", {"Page Up"}, 0},
+		{"ends", "First or last page", {"Home", "End"}, 0},
+		{"scroll", "Scroll across pages", {"Up", "Down"}, 0},
+		{"side", "Scroll sideways; at an edge, previous or next page", {"Left", "Right"}, 0},
+		{"zoom-in", "Zoom in", {"+", "="}, 0},
+		{"zoom-out", "Zoom out", {"-"}, 0},
+		{"fit", "Fit the page", {"0"}, 0},
+		{"rotate", "Turn the page a quarter turn", {"R"}, 0},
+	};
+	atom_guide_open(data, &(tam_guide_t){
+		.program = "tam-taos", .version = TAOS_VERSION_STRING,
+		.context = "Reading a PDF",
+		.intro = "Open a file, then scroll or jump through its pages.",
+		.extra = rows, .count = sizeof rows / sizeof rows[0] });
+}
+
 int main(int argc, char **argv)
 {
 	const char *shot = NULL;
@@ -691,6 +711,7 @@ int main(int argc, char **argv)
 	}
 	taos_viewer_build(&app.viewer, window_header(win, &app.header), pdf_path,
 		on_open_clicked, NULL, request_view, NULL);
+	atom_guide_bind(win, show_guide, win);
 	if (pthread_create(&app.worker, NULL, worker_main, NULL) != 0) {
 		fprintf(stderr, "tam-taos: cannot start worker thread\n");
 		return 1;
