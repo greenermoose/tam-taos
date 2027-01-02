@@ -1,0 +1,51 @@
+W23 SEARCH, SELECTION, COPY, GO-TO-PAGE, LINKS AND PREVIEW LABEL (0.3.0)
+
+Date: 2027-01-02
+AI harness: agy 1.6.7
+AI model: gemini-hydrogen-high
+Commits: this one
+
+GUIDANCE
+
+  Fred: "/plan Do the next work slice for Tamlinux 0.9."
+  Fred: "/plan 1 include go-to-page and links in 0.3.0.\n2 yes\n\nUpdate your plan"
+  Fred: "[Approved] nb52_tam_taos_0_3_0_plan.md"
+
+DONE
+
+  - Centralized top-down displayed-page coordinate transforms
+    (taos_viewer_pt_to_canvas, taos_viewer_rect_to_canvas,
+    taos_viewer_canvas_to_pt) invariant across /Rotate, /CropBox,
+    view rotation (0/90/180/270), zoom and 1024px tiles.
+  - Added document-layer Unicode search (POPPLER_FIND_MULTILINE with
+    wrapped match grouping), selection text/rects, POPPLER_PERMISSIONS_OK_TO_COPY
+    checks, /PageLabels resolution, and PopplerLinkMapping extraction in
+    src/document.{h,c}.
+  - Added src/binds.{h,c} using libtam-tui action tables (tam-taos --binds,
+    user key files, live reload) conforming to tam-idol 1.18.0.
+  - Added atom_find_bar_add, atom_status_add, Find/Copy/Page buttons,
+    search and selection highlight rendering, drag selection vs. link
+    click discrimination, Backspace jump-back history, atom_confirm modal
+    before opening external http/https/mailto links via tam-open,
+    Commands menu (Ctrl+E), and updated Guide (Ctrl+G/g).
+  - Added Preview labels in README and --version ("tam-taos 0.3.0
+    (preview)"), updated VERSION, ROADMAP.md, plans/P03-discovery.md,
+    and keys/keybindings.md, and added unicode.pdf, notext.pdf,
+    cropped.pdf and links.pdf fixtures and tests.
+
+CHECKED
+
+  - lua5.5 tests/make-fixtures.lua
+  - make clean && make test (test_viewer, test_document, version check,
+    headless tam-pane check)
+  - make sanitize (ASan + UBSan)
+  - lua5.5 ../tam-idol/tools/check-keys.lua .
+  - ./build/tam-taos --binds | lua5.5 ../tam-idol/tools/check-keys.lua --binds tam-taos
+  - ../tam-idol/tools/idol-check .
+  - lua5.5 ../tamlinux/tools/check-prefixes.lua --only tam-taos
+
+HANDOFF
+
+  - Committed and pushed on dev; not installed to ~/.local.
+  - Ready for Fred's live trial in NB71 (search, selection, copy,
+    go-to-page, links, no-text feedback, and Guide).

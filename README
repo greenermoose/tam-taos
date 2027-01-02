@@ -1,39 +1,40 @@
-TAM-TAOS - THE TAMLINUX PDF VIEWER AND EDITOR
+TAM-TAOS - THE TAMLINUX PDF VIEWER AND EDITOR (PREVIEW)
+
+Status: Preview (unfinished, Tamlinux 0.9 Newport Beauty).
+tam-taos currently opens, searches, selects/copies text, jumps by page
+number or label, and follows PDF links; editing, annotations, forms,
+page organization, outline, and thumbnail sidebars remain planned.
 
 tam-taos is a graphical PDF viewer and editor for Tamlinux, written
 in C17. It uses tam-atom on Wayland, libtam, and the system Poppler
 C API with Cairo and GLib. It will have its own C17 PDF writer for
 document structure and content editing.
 
-Follows the tam-idol 1.8.1 standard.
+Follows the tam-idol 1.18.0 standard.
 (https://github.com/greenermoose/tam-idol)
 
 STATUS
 
-  Version 0.2.0 (PH02 accepted). tam-taos opens a local PDF
-  on tam-pane and renders it through Poppler and Cairo on a
-  canvas, with a password prompt for encrypted files. PH02 is
-  complete: live window fitting, page
-  navigation and zoom landed in 0.1.1; continuous scrolling
-  across pages (one stack at one scale, current page following
-  the viewport centre) landed in 0.1.2; a bounded byte-accounted
-  page cache with a worker that owns its document landed in
-  0.1.3; display-only view rotation (R or the Rotate button,
-  0/90/180/270 degrees clockwise on top of each page's own
-  rotation) landed in 0.1.4, and the canvas takes keyboard
-  focus when a document opens (0.1.5) so canvas keys work at
-  once. Oversized pages render and cache in 1024px tiles
-  (0.1.6), so a page too large for one image displays at high
-  zoom instead of failing; Left/Right scroll horizontally
-  inside a page wider than the viewport (0.1.7); oversized
-  pages place by scroll offset alone so both edges are
-  reachable (0.1.8). The PH02 acceptance checks landed in
-  0.1.9: a generated 1,000-page mixed-size fixture exercised
-  for stack navigation, fast page jumps, repeated zoom at
-  fractional scales, quarter-turn rotation and the bounded
-  cache, on the unit tests and the headless tam-pane check;
-  Fred accepted 0.1.9 graphically, and 0.2.0 is that
-  acceptance.
+  Version 0.3.0 (PH03 search, selection, copy, go-to-page and links;
+  preview). Builds on PH02 (continuous stack, fit modes, zoom,
+  display-only rotation, 1024px tiled oversized pages, bounded 128 MiB
+  byte cache) and adds:
+  - Centralized top-down PDF-to-canvas coordinate transforms invariant
+    across /Rotate, /CropBox, view rotation, zoom, and tiling.
+  - Full-document Unicode text search (Ctrl+F or /, Find bar, n/N and
+    Enter/Shift+Enter match stepping, translucent match highlights,
+    cancelable worker search, and clear feedback on scanned / no-text
+    PDFs).
+  - Pointer drag text selection, Ctrl+A page selection, Escape clear,
+    and clipboard copy (Ctrl+C / Copy button) respecting document copy
+    permissions.
+  - Go-to-page / page-label navigation (j or clicking Page X of Y) and
+    Backspace jump-back history.
+  - Internal page/named-destination links and external http/https/mailto
+    links with modal confirmation via tam-open (active actions such as
+    JavaScript and Launch are disabled and refused with a clear note).
+  - Shared libtam-tui action table (--binds, user key files, live
+    reload) and shared Guide (Ctrl+G, g, Meta+G).
   ROADMAP.md gives the path to 1.0.0.
 
 GOAL
@@ -45,27 +46,28 @@ GOAL
 
 BUILDING AND USING
 
-  Needs a C17 compiler, Make, pkg-config, tam-atom and libtam under
-  ATOM_PREFIX and LIBTAM_PREFIX (default $HOME/.local), and the system Poppler, Cairo and GLib development
-  files (see arch/dependencies.md for tested versions).
+  Needs a C17 compiler, Make, pkg-config, tam-atom and libtam
+  (libtam-tui, libtam-actions, libtam-keymap, libtam) under
+  ATOM_PREFIX and LIBTAM_PREFIX (default $HOME/.local), and the system
+  Poppler, Cairo and GLib development files (see arch/dependencies.md).
 
     make          build build/tam-taos
-    make test     unit tests, offscreen window test, version check and
-                  the headless tam-pane check (skipped without a
-                  tam-pane build)
+    make test     unit tests, offscreen window test, preview version
+                  check and the headless tam-pane check (skipped
+                  without a tam-pane build)
     make sanitize the tests again with ASan and UBSan
     make install  install to PREFIX (default $HOME/.local)
     make uninstall, make clean
 
   Run tam-taos [FILE.pdf] for the viewer window: type a path (or pass
   one), add its password if it has one, and click Open. Pages form
-  one continuous stack fitted to the live window (Fit page/Fit
-  width against the current page), scrolled with the wheel or
-  arrow keys across page boundaries, with Prev/Next page jumps,
-  zoom and view rotation (see keys/keybindings.md). --version
-  prints the version; --screenshot OUT.ppm [--page N] [FILE.pdf]
-  draws the window offscreen into a PPM file, which is how the
-  headless check exercises rendering.
+  one continuous stack fitted to the live window, scrolled with the
+  wheel or arrow keys across page boundaries, with Prev/Next, Go to
+  page, zoom, view rotation, Find, Copy and links (see
+  keys/keybindings.md). --version prints "tam-taos 0.3.0 (preview)";
+  --binds lists active keybindings; --screenshot OUT.ppm [--scale N]
+  [--page N] [FILE.pdf] draws offscreen to PPM; --exit-after MS exits
+  after MS milliseconds.
 
 LICENSE
 
@@ -73,15 +75,15 @@ LICENSE
 
 WHERE THINGS ARE
 
-  src/        the viewer: document module, window, main
+  src/        the viewer: document module, bindings, window, main
   tests/      document and window tests, PDF fixtures, headless check
   arch/       design principles and dependencies
   ideas/      source reviews and recommendations
   plans/      development phases and acceptance criteria
   keys/       keyboard interaction design
-  playpen/    future examples and test documents
+  playpen/    writer experiments and sample documents
   bugs/       known defects
   reviews/    implementation reviews
   work/       session history and WHATNOW (read this first)
   ROADMAP.md  versioned milestones
-  UPSTREAM.md  source attribution
+  UPSTREAM.md source attribution

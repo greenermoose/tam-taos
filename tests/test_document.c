@@ -546,6 +546,191 @@ int main(void)
 		    &doc, err, sizeof(err)) == TAOS_OPEN_OK);
 	CHECK(doc != NULL);
 	taos_document_free(doc);
+	doc = NULL;
+
+	/* 0.3.0 (NB52): search, selection, copy permission, no-text,
+	 * cropped/rotated geometry, page labels and links. */
+	CHECK(taos_document_open("tests/fixtures/plain.pdf", NULL, &doc, err,
+		    sizeof(err)) == TAOS_OPEN_OK);
+	if (doc != NULL) {
+		CHECK(taos_document_can_copy(doc));
+		CHECK(taos_document_page_has_text(doc, 0));
+		struct taos_find_match *m = NULL;
+		struct taos_rect_pt *r = NULL;
+		int mn = 0, rn = 0;
+		CHECK(taos_document_find_page(doc, 0, "fixture", &m, &mn,
+			    &r, &rn));
+		CHECK(mn == 1 && rn >= 1 && m != NULL && r != NULL);
+		if (mn >= 1 && r != NULL) {
+			CHECK(r[0].x1 >= 0 && r[0].x2 <= 612);
+			CHECK(r[0].y1 >= 0 && r[0].y1 < r[0].y2 &&
+				r[0].y2 < 400);
+		}
+		free(m);
+		free(r);
+
+		struct taos_rect_pt all = { 0, 0, 612, 792 };
+		char *sel = taos_document_selected_text(doc, 0, all);
+		CHECK(sel != NULL && strstr(sel, "tam-taos fixture") != NULL);
+		free(sel);
+		struct taos_rect_pt *sr = NULL;
+		int srn = 0;
+		CHECK(taos_document_selection_rects(doc, 0, all, &sr, &srn));
+		CHECK(srn >= 1 && sr != NULL);
+		if (srn >= 1 && sr != NULL)
+			CHECK(sr[0].y1 >= 0 && sr[0].y2 <= 792);
+		free(sr);
+		taos_document_free(doc);
+		doc = NULL;
+	}
+
+	/* Unicode, case-insensitive, multi-line and cross-page search. */
+	CHECK(taos_document_open("tests/fixtures/unicode.pdf", NULL, &doc, err,
+		    sizeof(err)) == TAOS_OPEN_OK);
+	if (doc != NULL) {
+		struct taos_find_match *m = NULL;
+		struct taos_rect_pt *r = NULL;
+		int mn = 0, rn = 0;
+		CHECK(taos_document_find_page(doc, 0, "caf\xc3\xa9", &m, &mn,
+			    &r, &rn));
+		CHECK(mn == 1);
+		free(m);
+		free(r);
+		CHECK(taos_document_find_page(doc, 0, "CAF\xc3\x89", &m, &mn,
+			    &r, &rn));
+		CHECK(mn == 1);
+		free(m);
+		free(r);
+		CHECK(taos_document_find_page(doc, 0, "na\xc3\xafve", &m, &mn,
+			    &r, &rn));
+		CHECK(mn == 1);
+		free(m);
+		free(r);
+		CHECK(taos_document_find_page(doc, 0, "wrapped search phrase",
+			    &m, &mn, &r, &rn));
+		CHECK(mn == 1 && rn >= 2 && m != NULL && m[0].rect_count >= 2);
+		free(m);
+		free(r);
+		CHECK(taos_document_find_page(doc, 1, "caf\xc3\xa9", &m, &mn,
+			    &r, &rn));
+		CHECK(mn == 1);
+		free(m);
+		free(r);
+		taos_document_free(doc);
+		doc = NULL;
+	}
+
+	/* No-text / image-only fixture. */
+	CHECK(taos_document_open("tests/fixtures/notext.pdf", NULL, &doc, err,
+		    sizeof(err)) == TAOS_OPEN_OK);
+	if (doc != NULL) {
+		CHECK(!taos_document_page_has_text(doc, 0));
+		struct taos_find_match *m = NULL;
+		struct taos_rect_pt *r = NULL;
+		int mn = -1, rn = -1;
+		CHECK(taos_document_find_page(doc, 0, "tam", &m, &mn, &r,
+			    &rn));
+		CHECK(mn == 0 && rn == 0 && m == NULL && r == NULL);
+		CHECK(taos_document_selected_text(doc, 0,
+			    (struct taos_rect_pt){ 0, 0, 612, 792 }) == NULL);
+		taos_document_free(doc);
+		doc = NULL;
+	}
+
+	/* Cropped and rotated fixture: CropBox [36 72 576 720] + /Rotate 90
+	 * displays as 648x540 points. */
+	CHECK(taos_document_open("tests/fixtures/cropped.pdf", NULL, &doc, err,
+		    sizeof(err)) == TAOS_OPEN_OK);
+	if (doc != NULL) {
+		double cw = 0, ch = 0;
+		CHECK(taos_document_page_size(doc, 0, &cw, &ch));
+		CHECK(cw == 648 && ch == 540);
+		struct taos_find_match *m = NULL;
+		struct taos_rect_pt *r = NULL;
+		int mn = 0, rn = 0;
+		CHECK(taos_document_find_page(doc, 0, "cropped", &m, &mn,
+			    &r, &rn));
+		CHECK(mn == 1 && r != NULL);
+		if (mn >= 1 && r != NULL)
+			CHECK(r[0].x1 >= 0 && r[0].x2 <= cw &&
+				r[0].y1 >= 0 && r[0].y2 <= ch);
+		free(m);
+		free(r);
+		char *csel = taos_document_selected_text(doc, 0,
+			(struct taos_rect_pt){ 0, 0, cw, ch });
+		CHECK(csel != NULL && strstr(csel, "tam-taos cropped") != NULL);
+		free(csel);
+		taos_document_free(doc);
+		doc = NULL;
+	}
+
+	/* Page labels and links fixture. */
+	CHECK(taos_document_open("tests/fixtures/links.pdf", NULL, &doc, err,
+		    sizeof(err)) == TAOS_OPEN_OK);
+	if (doc != NULL) {
+		char *l0 = taos_document_page_label(doc, 0);
+		char *l1 = taos_document_page_label(doc, 1);
+		char *l2 = taos_document_page_label(doc, 2);
+		CHECK(l0 != NULL && strcmp(l0, "i") == 0);
+		CHECK(l1 != NULL && strcmp(l1, "A-1") == 0);
+		CHECK(l2 != NULL && strcmp(l2, "A-2") == 0);
+		free(l0);
+		free(l1);
+		free(l2);
+
+		int resolved = -1;
+		CHECK(taos_document_resolve_page(doc, "i", &resolved) &&
+			resolved == 0);
+		CHECK(taos_document_resolve_page(doc, "A-1", &resolved) &&
+			resolved == 1);
+		CHECK(taos_document_resolve_page(doc, "A-2", &resolved) &&
+			resolved == 2);
+		CHECK(taos_document_resolve_page(doc, "2", &resolved) &&
+			resolved == 1);
+		CHECK(!taos_document_resolve_page(doc, "0", &resolved));
+		CHECK(!taos_document_resolve_page(doc, "99", &resolved));
+		CHECK(!taos_document_resolve_page(doc, "missing", &resolved));
+
+		struct taos_link *links = NULL;
+		int nlinks = 0;
+		CHECK(taos_document_page_links(doc, 0, &links, &nlinks));
+		CHECK(nlinks == 4 && links != NULL);
+		if (nlinks == 4 && links != NULL) {
+			bool seen_goto = false, seen_named = false;
+			bool seen_uri = false, seen_js = false;
+			for (int li = 0; li < nlinks; li++) {
+				if (links[li].kind == TAOS_LINK_GOTO_PAGE &&
+					links[li].dest_page == 1) {
+					seen_goto = true;
+					CHECK(links[li].rect.y1 >= 70 &&
+						links[li].rect.y1 <= 75 &&
+						links[li].rect.y2 >= 95 &&
+						links[li].rect.y2 <= 100);
+				} else if (links[li].kind ==
+						TAOS_LINK_GOTO_PAGE &&
+					links[li].dest_page == 2) {
+					seen_named = true;
+				} else if (links[li].kind == TAOS_LINK_URI &&
+					links[li].uri != NULL &&
+					strcmp(links[li].uri,
+						"https://example.org/taos") ==
+						0) {
+					seen_uri = true;
+				} else if (links[li].kind ==
+						TAOS_LINK_UNSUPPORTED &&
+					links[li].note != NULL) {
+					seen_js = true;
+				}
+			}
+			CHECK(seen_goto);
+			CHECK(seen_named);
+			CHECK(seen_uri);
+			CHECK(seen_js);
+		}
+		taos_links_free(links, nlinks);
+		taos_document_free(doc);
+		doc = NULL;
+	}
 
 	if (failures == 0)
 		printf("test_document: ok\n");

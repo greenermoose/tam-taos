@@ -1,0 +1,73 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [ 0 << /S /r >> 1 << /S /D /P (A-) >> ] >> /Dests << /TargetThree [ 5 0 R /XYZ 72 700 0 ] >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 9 0 R >> >> /Annots [10 0 R 11 0 R 12 0 R 13 0 R] >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 9 0 R >> >> >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 8 0 R /Resources << /Font << /F1 9 0 R >> >> >>
+endobj
+6 0 obj
+<< /Length 208 >>
+stream
+0 0 0 rg BT /F1 18 Tf 72 700 Td (Go to page two) Tj ET
+0 0 0 rg BT /F1 18 Tf 72 660 Td (Named dest) Tj ET
+0 0 0 rg BT /F1 18 Tf 72 620 Td (External link) Tj ET
+0 0 0 rg BT /F1 18 Tf 72 580 Td (JS link) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Length 56 >>
+stream
+0 0 0 rg BT /F1 18 Tf 72 700 Td (Page two target) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Length 58 >>
+stream
+0 0 0 rg BT /F1 18 Tf 72 700 Td (Page three target) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 695 240 720] /A << /S /GoTo /D [4 0 R /XYZ 72 700 0] >> >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 655 240 680] /A << /S /GoTo /D (TargetThree) >> >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 615 240 640] /A << /S /URI /URI (https://example.org/taos) >> >>
+endobj
+13 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 575 240 600] /A << /S /JavaScript /JS (app.alert\('hi'\)) >> >>
+endobj
+xref
+0 14
+0000000000 65535 f 
+0000000009 00000 n 
+0000000172 00000 n 
+0000000241 00000 n 
+0000000405 00000 n 
+0000000531 00000 n 
+0000000657 00000 n 
+0000000915 00000 n 
+0000001020 00000 n 
+0000001127 00000 n 
+0000001197 00000 n 
+0000001313 00000 n 
+0000001421 00000 n 
+0000001543 00000 n 
+trailer
+<< /Size 14 /Root 1 0 R >>
+startxref
+1664
+%%EOF

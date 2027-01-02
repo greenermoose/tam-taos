@@ -3,9 +3,29 @@ WHATNOW
 What tam-taos is doing now and what comes next. Read this first;
 revise it at the end of every session (work/README-work).
 
-Updated: 2027-01-01, with W22
+Updated: 2027-01-02, with W23
 
 STATE
+
+  0.3.0 on dev (W23, NB52, preview): PH03 search, selection, copy,
+  go-to-page/label and links landed on dev:
+  - Centralized top-down displayed-page coordinate transforms
+    invariant across /Rotate, /CropBox, view rotation (0/90/180/270),
+    fractional zoom and 1024px tiles.
+  - Full-document Unicode text search (Ctrl+F or /, Find bar, n/N and
+    Enter/Shift+Enter stepping, match highlights, cancelable worker
+    search, clear feedback on scanned / no-text PDFs).
+  - Pointer drag selection, Ctrl+A page selection, Escape clear, and
+    clipboard copy (Ctrl+C / Copy button) honoring
+    POPPLER_PERMISSIONS_OK_TO_COPY.
+  - Go-to-page / /PageLabels navigation (j or Page button) and
+    Backspace jump-back history.
+  - Internal page/named-destination links and confirmed external
+    http/https/mailto links via atom_confirm -> tam-open (JavaScript,
+    Launch and remote actions refused with a status note).
+  - Shared libtam-tui action table (--binds, user key files, live
+    reload), Commands menu (Ctrl+E), updated Guide (Ctrl+G/g), and
+    Preview labels in README and --version ("tam-taos 0.3.0 (preview)").
 
   0.2.5 on dev (W22): the build uses the libtam in
   LIBTAM_PREFIX when you name it, then PKG_CONFIG_PATH, then ~/.local.
@@ -70,11 +90,11 @@ STATE
 
 NEXT
 
-  1. PH03 (find, selection and document navigation,
-     plans/P03-discovery.md) toward 0.3.0: read the plan,
-     pick the first slice, and record actual bindings in
-     keys/keybindings.md as they land. A page-number entry
-     fits its navigation work.
+  1. Fred's NB71 trial of tam-taos 0.3.0 (preview): search, selection,
+     copy, go-to-page/label, internal and external links, no-text
+     feedback, and Ctrl+G Guide.
+  2. PH03 follow-up (0.3.x, post-0.9): outline and thumbnail sidebars
+     with deferred loading (plans/P03-discovery.md).
 
 WAITING FOR FRED
 

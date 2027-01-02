@@ -55,12 +55,12 @@ PKG_CONFIG ?= pkg-config
 # tam-atom.pc that names the final folder, not where the files are now.
 ATOM_PREFIX ?= $(HOME)/.local
 ATOM_LIB := $(ATOM_PREFIX)/lib/libatom.a
-PKGS := libtam-keymap libtam cairo poppler-glib gio-2.0
+PKGS := libtam-tui cairo poppler-glib gio-2.0
 TAOS_CFLAGS := -I$(ATOM_PREFIX)/include $(shell $(PKG_CONFIG) --cflags $(PKGS))
 TAOS_LIBS := $(ATOM_LIB) $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm -lpthread
 # Static archives linked in, so a change to one relinks.
 TAOS_ARCHIVES := $(wildcard $(ATOM_LIB)) \
-	$(shell $(PKG_CONFIG) --variable=archives libtam-keymap)
+	$(shell $(PKG_CONFIG) --variable=archives libtam-tui)
 
 # Where objects and binaries go; make sanitize uses build/sanitize.
 B ?= build
@@ -73,7 +73,7 @@ override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wvla \
 	-ffile-prefix-map=$(CURDIR)=. -MMD -MP \
 	$(TAOS_CFLAGS)
 
-CORE_SRCS = src/document.c src/viewer.c
+CORE_SRCS = src/document.c src/binds.c src/viewer.c
 SRCS = $(CORE_SRCS) src/main.c
 CORE_OBJS = $(patsubst src/%.c,$(B)/obj/%.o,$(CORE_SRCS))
 OBJS = $(patsubst src/%.c,$(B)/obj/%.o,$(SRCS))
@@ -126,7 +126,7 @@ test:
 _test:
 	+@$(RUN_STAGE) "Build tests and tam-taos" $(MAKE) $(PAR) --no-print-directory $(TESTS) $(B)/tam-taos
 	@$(RUN_EACH) "Unit tests" $(TESTS)
-	@$(RUN_STAGE) "Version check" sh -c 'test "$$($(B)/tam-taos --version)" = "tam-taos $(VERSION)" || { echo "version: FAILED (tam-taos does not say $(VERSION))"; exit 1; }; echo "version: tam-taos $(VERSION): ok"'
+	@$(RUN_STAGE) "Version check" sh -c 'test "$$($(B)/tam-taos --version)" = "tam-taos $(VERSION) (preview)" || { echo "version: FAILED (tam-taos does not say $(VERSION) (preview))"; exit 1; }; echo "version: tam-taos $(VERSION) (preview): ok"'
 	@$(RUN_STAGE) "Headless check" sh tests/headless.sh $(B)/tam-taos $(TAM_PANE)
 
 sanitize:

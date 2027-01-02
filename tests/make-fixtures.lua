@@ -18,39 +18,60 @@
 -- thousand.pdf: 1,000 pages cycling the three multi.pdf sizes,
 -- "tam-taos thousand page N" on page N, for the PH02 acceptance
 -- checks (long stack, fast navigation, mixed sizes).
+-- unicode.pdf: 2 pages with UTF-8/WinAnsi accented text and wrapped lines
+--   for Unicode, multi-line and cross-page search tests.
+-- notext.pdf: 1 page with graphics only (zero text operators), for
+--   scanned / no-text feedback tests.
+-- cropped.pdf: 1 page with /CropBox [36 72 576 720] and /Rotate 90, for
+--   crop/rotation coordinate alignment tests.
+-- links.pdf: 3 pages with /PageLabels, internal /GoTo link, named
+--   destination link, external https URI link, and disabled /JavaScript link.
 -- plain.pdf and password.pdf are not regenerated here.
 
 local FONT = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+local WINANSI_FONT = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
 
 -- A page's content: an optional filled rectangle {x, y, w, h} in
--- page points (PDF y grows upward), then one line of text at x, y.
+-- page points (PDF y grows upward), then one or more lines of text.
 local function text_stream(p)
     local body = ""
     if p.rect ~= nil then
-        body = body .. ("0 g %d %d %d %d re f\n")
-            :format(p.rect.x, p.rect.y, p.rect.w, p.rect.h)
+        body = body .. ("%.2f %.2f %.2f rg %d %d %d %d re f\n")
+            :format(p.rect.r or 0, p.rect.g or 0, p.rect.b or 0,
+                    p.rect.x, p.rect.y, p.rect.w, p.rect.h)
     end
-    body = body .. ("BT /F1 %d Tf %d %d Td (%s) Tj ET\n")
-        :format(p.size, p.x, p.y, p.text)
+    if p.lines ~= nil then
+        for _, line in ipairs(p.lines) do
+            body = body .. ("0 0 0 rg BT /F1 %d Tf %d %d Td (%s) Tj ET\n")
+                :format(line.size or p.size, line.x, line.y, line.text)
+        end
+    elseif p.text ~= nil then
+        body = body .. ("0 0 0 rg BT /F1 %d Tf %d %d Td (%s) Tj ET\n")
+            :format(p.size, p.x, p.y, p.text)
+    end
     return ("<< /Length %d >>\nstream\n%sendstream"):format(#body, body)
 end
 
--- Each page is { w, h, text, x, y, size, rotate?, rect? }. Objects are
--- numbered catalog, page tree, every page, every content stream, then
--- the shared font.
-local function page_objects(pages)
+-- Each page is { w, h, text?, lines?, x?, y?, size?, rotate?, crop?, rect? }.
+-- Objects are numbered catalog, page tree, every page, every content stream,
+-- then the shared font.
+local function page_objects(pages, font_obj)
     local n = #pages
     local font = 3 + 2 * n
     local kids, dicts, streams = {}, {}, {}
     for i, p in ipairs(pages) do
         kids[i] = ("%d 0 R"):format(2 + i)
-        dicts[i] = ("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] "
-            .. "/Contents %d 0 R /Resources << /Font << /F1 %d 0 R >> >> >>")
-            :format(p.w, p.h, 2 + n + i, font)
+        local extra = ""
         if p.rotate ~= nil then
-            dicts[i] = dicts[i]:gsub("/Contents",
-                ("/Rotate %d /Contents"):format(p.rotate))
+            extra = extra .. (" /Rotate %d"):format(p.rotate)
         end
+        if p.crop ~= nil then
+            extra = extra .. (" /CropBox [%d %d %d %d]")
+                :format(p.crop[1], p.crop[2], p.crop[3], p.crop[4])
+        end
+        dicts[i] = ("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d]%s "
+            .. "/Contents %d 0 R /Resources << /Font << /F1 %d 0 R >> >> >>")
+            :format(p.w, p.h, extra, 2 + n + i, font)
         streams[i] = text_stream(p)
     end
     local objects = {
@@ -60,7 +81,7 @@ local function page_objects(pages)
     }
     table.move(dicts, 1, n, #objects + 1, objects)
     table.move(streams, 1, n, #objects + 1, objects)
-    objects[#objects + 1] = FONT
+    objects[#objects + 1] = font_obj or FONT
     return objects
 end
 
@@ -121,8 +142,91 @@ local OVERSIZED = {
         size = 72, rect = { x = 200, y = 200, w = 3600, h = 4600 } },
 }
 
+local UNICODE = {
+    {
+        w = 612, h = 792, size = 18,
+        lines = {
+            { x = 72, y = 700, text = "Caf\\351 and na\\357ve notes" },
+            { x = 72, y = 660, text = "wrapped search" },
+            { x = 72, y = 636, text = "phrase across lines" },
+        },
+    },
+    {
+        w = 612, h = 792, size = 18,
+        lines = {
+            { x = 72, y = 700, text = "Second caf\\351 page" },
+        },
+    },
+}
+
+local NOTEXT = {
+    { w = 612, h = 792, rect = { x = 72, y = 500, w = 200, h = 100, r = 0.2, g = 0.4, b = 0.8 } },
+}
+
+local CROPPED = {
+    {
+        w = 612, h = 792, rotate = 90, crop = { 36, 72, 576, 720 },
+        text = "tam-taos cropped", x = 100, y = 600, size = 24,
+    },
+}
+
+-- links.pdf: custom page labels ("i", "A-1", "A-2"), named destination
+-- TargetThree -> page 3, and 4 link annotations on page 1.
+local function build_links_pdf()
+    local s1 = text_stream({
+        size = 18,
+        lines = {
+            { x = 72, y = 700, text = "Go to page two" },
+            { x = 72, y = 660, text = "Named dest" },
+            { x = 72, y = 620, text = "External link" },
+            { x = 72, y = 580, text = "JS link" },
+        },
+    })
+    local s2 = text_stream({ size = 18, text = "Page two target", x = 72, y = 700 })
+    local s3 = text_stream({ size = 18, text = "Page three target", x = 72, y = 700 })
+    local objects = {
+        -- 1: Catalog with PageLabels and Dests
+        "<< /Type /Catalog /Pages 2 0 R "
+            .. "/PageLabels << /Nums [ 0 << /S /r >> 1 << /S /D /P (A-) >> ] >> "
+            .. "/Dests << /TargetThree [ 5 0 R /XYZ 72 700 0 ] >> >>",
+        -- 2: Pages
+        "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+        -- 3: Page 1 with 4 annotations
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            .. "/Contents 6 0 R /Resources << /Font << /F1 9 0 R >> >> "
+            .. "/Annots [10 0 R 11 0 R 12 0 R 13 0 R] >>",
+        -- 4: Page 2
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            .. "/Contents 7 0 R /Resources << /Font << /F1 9 0 R >> >> >>",
+        -- 5: Page 3
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            .. "/Contents 8 0 R /Resources << /Font << /F1 9 0 R >> >> >>",
+        -- 6, 7, 8: Content streams
+        s1, s2, s3,
+        -- 9: Font
+        FONT,
+        -- 10: Internal GoTo page 2
+        "<< /Type /Annot /Subtype /Link /Rect [72 695 240 720] "
+            .. "/A << /S /GoTo /D [4 0 R /XYZ 72 700 0] >> >>",
+        -- 11: Named GoTo TargetThree (page 3)
+        "<< /Type /Annot /Subtype /Link /Rect [72 655 240 680] "
+            .. "/A << /S /GoTo /D (TargetThree) >> >>",
+        -- 12: External URI
+        "<< /Type /Annot /Subtype /Link /Rect [72 615 240 640] "
+            .. "/A << /S /URI /URI (https://example.org/taos) >> >>",
+        -- 13: JavaScript action (must be disabled)
+        "<< /Type /Annot /Subtype /Link /Rect [72 575 240 600] "
+            .. "/A << /S /JavaScript /JS (app.alert\\('hi'\\)) >> >>",
+    }
+    return build_pdf(objects)
+end
+
 write_file(dir .. "multi.pdf", build_pdf(page_objects(MULTI)))
 write_file(dir .. "long.pdf", build_pdf(page_objects(LONG)))
 write_file(dir .. "rotated.pdf", build_pdf(page_objects(ROTATED)))
 write_file(dir .. "oversized.pdf", build_pdf(page_objects(OVERSIZED)))
 write_file(dir .. "thousand.pdf", build_pdf(page_objects(THOUSAND)))
+write_file(dir .. "unicode.pdf", build_pdf(page_objects(UNICODE, WINANSI_FONT)))
+write_file(dir .. "notext.pdf", build_pdf(page_objects(NOTEXT)))
+write_file(dir .. "cropped.pdf", build_pdf(page_objects(CROPPED)))
+write_file(dir .. "links.pdf", build_links_pdf())

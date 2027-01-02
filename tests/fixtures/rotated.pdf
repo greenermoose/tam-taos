@@ -9,10 +9,10 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate 90 /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
 endobj
 4 0 obj
-<< /Length 74 >>
+<< /Length 97 >>
 stream
-0 g 72 72 36 36 re f
-BT /F1 24 Tf 72 720 Td (tam-taos rotated page) Tj ET
+0.00 0.00 0.00 rg 72 72 36 36 re f
+0 0 0 rg BT /F1 24 Tf 72 720 Td (tam-taos rotated page) Tj ET
 endstream
 endobj
 5 0 obj
@@ -25,9 +25,9 @@ xref
 0000000058 00000 n 
 0000000115 00000 n 
 0000000252 00000 n 
-0000000375 00000 n 
+0000000398 00000 n 
 trailer
 << /Size 6 /Root 1 0 R >>
 startxref
-445
+468
 %%EOF

@@ -2,23 +2,17 @@
 
 A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 
-- **Current version:** 0.2.3 (`dev`)
-- **Progress:** PH01 complete at 0.1.0: the native reader foundation
-  (window, Poppler/Cairo rendering, build contract) and the writer
-  experiment are built, tested and accepted. PH02 in progress toward
-  0.2.0: 0.1.1 landed live fitting, navigation and zoom; 0.1.2
-  landed continuous scrolling across pages; 0.1.3 landed the
-  byte-accounted page cache and the document-owning worker; 0.1.4
-  landed display-only view rotation; 0.1.5 focuses the canvas
-  when a document opens so canvas keys work at once; 0.1.6
-  tiles oversized pages (1024px tiles) so they render and
-  cache within bounds at any zoom; 0.1.7 makes Left/Right
-  scroll horizontally inside oversized pages; 0.1.8 fixes
-  oversized draw placement so both page edges are reachable;
-  0.1.9 adds the PH02 acceptance checks (1,000-page mixed-size
-  fixture, fractional scales, fast navigation, cache bound),
-  which Fred accepted graphically ("Good enough. I accept.");
-  0.2.0 is the PH02 acceptance.
+- **Current version:** 0.3.0 (`dev`, preview)
+- **Progress:** PH01 complete at 0.1.0; PH02 complete at 0.2.0.
+  0.2.1–0.2.5 landed build/header/Guide updates (`ATOM_PREFIX`,
+  `atom_win_header_add`, `atom_guide_bind`, `LIBTAM_PREFIX`).
+  0.3.0 (NB52) lands PH03 core reading discovery: centralized
+  top-down coordinate transforms, full-document Unicode search, pointer
+  and Ctrl+A selection with permission-checked clipboard copy,
+  go-to-page/page-label navigation, internal/external links with
+  confirmation, `libtam-tui` keybindings (`--binds`), and Preview
+  labelling. Outline and thumbnail sidebars move to a follow-up 0.3.x
+  slice.
 - **Versioning:** A phase acceptance bumps the minor version
   (0.1.0, 0.2.0, ...). Between minors, each interim milestone
   that lands bumps the patch version by one, so every landed
@@ -35,7 +29,7 @@ A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 |---|---|---|---|---|
 | PH01 | 0.1.0 | Native reader foundation | [P01-foundation.md](plans/P01-foundation.md) | Complete |
 | PH02 | 0.1.1 → 0.2.0 | Reading and navigation | [P02-viewport.md](plans/P02-viewport.md) | Complete |
-| PH03 | 0.3.0 | Find, selection and document navigation | [P03-discovery.md](plans/P03-discovery.md) | Planned |
+| PH03 | 0.3.0 → 0.3.x | Find, selection and document navigation | [P03-discovery.md](plans/P03-discovery.md) | In progress (0.3.0 built) |
 | PH04 | 0.4.0 | C17 PDF object reader | [P04-object-reader.md](plans/P04-object-reader.md) | Planned |
 | PH05 | 0.5.0 | Native PDF writer | [P05-writer.md](plans/P05-writer.md) | Planned |
 | PH06 | 0.6.0 | Document transactions and safe saving | [P06-edit-history.md](plans/P06-edit-history.md) | Planned |
@@ -86,11 +80,12 @@ A native C17 graphical PDF viewer and editor for the Tamlinux desktop.
 | 0.1.9 | PH02 acceptance checks: 1,000-page mixed-size document, fractional scales, fast navigation, bounded cache (W16). | Built |
 | 0.2.0 | Make normal long-document reading responsive. | Complete (Fred accepted 0.1.9, W17) |
 
-### Phase PH03: Find, selection and document navigation (0.3.0) — [P03-discovery.md](plans/P03-discovery.md)
+### Phase PH03: Find, selection and document navigation (0.3.0 → 0.3.x) — [P03-discovery.md](plans/P03-discovery.md)
 
 | Version | Milestone | Status |
 |---|---|---|
-| 0.3.0 | Make the viewer useful for reading and extracting information. | Planned |
+| 0.3.0 | Centralized transforms, text search, selection and copy, go-to-page/label, internal and confirmed external links, `--binds`, Guide and Preview label (NB52). | Built |
+| 0.3.x | Outline and thumbnail sidebars with deferred loading. | Planned |
 
 ### Phase PH04: C17 PDF object reader (0.4.0) — [P04-object-reader.md](plans/P04-object-reader.md)
 

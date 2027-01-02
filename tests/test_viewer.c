@@ -5,6 +5,7 @@
  * follows the viewport centre, and the byte-accounted cache stays
  * within its budget keyed by revision, page, scale and rotation.
  * Runs without a compositor through atom_win_offscreen. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,40 @@
 
 #include "document.h"
 #include "viewer.h"
+
+struct test_hooks_state {
+	char last_action[64];
+	char last_copied[256];
+	int copy_count;
+	int link_calls;
+	enum taos_link_kind last_link_kind;
+	int last_link_page;
+	char last_link_uri[128];
+};
+
+static void test_on_action(const char *id, void *data)
+{
+	struct test_hooks_state *st = data;
+	snprintf(st->last_action, sizeof(st->last_action), "%s", id);
+}
+
+static void test_on_copy(const char *text, void *data)
+{
+	struct test_hooks_state *st = data;
+	st->copy_count++;
+	snprintf(st->last_copied, sizeof(st->last_copied), "%s",
+		text != NULL ? text : "");
+}
+
+static void test_on_link(const struct taos_link *link, void *data)
+{
+	struct test_hooks_state *st = data;
+	st->link_calls++;
+	st->last_link_kind = link->kind;
+	st->last_link_page = link->dest_page;
+	snprintf(st->last_link_uri, sizeof(st->last_link_uri), "%s",
+		link->uri != NULL ? link->uri : "");
+}
 
 static int failures;
 
@@ -140,10 +175,10 @@ int main(void)
 	ds = taos_viewer_desired_scale(&v);
 	CHECK(ds > 0.99 && ds < 1.01); /* fit-width of page 1 */
 
-	/* Status text round-trips through the label. */
+	/* Status text round-trips through the status bar. */
 	taos_viewer_set_status(&v, "page 1 of 3");
-	CHECK(atom_label_text_get(v.status) != NULL &&
-		strcmp(atom_label_text_get(v.status), "page 1 of 3") == 0);
+	CHECK(atom_status_left_get(v.status) != NULL &&
+		strcmp(atom_status_left_get(v.status), "page 1 of 3") == 0);
 
 	/* Wanted set at the top: visible page 1 plus neighbour page 2,
 	 * visible first. */
@@ -657,6 +692,163 @@ int main(void)
 		}
 		free(aws);
 		free(ahs);
+	}
+
+	/* 0.3.0 (NB52): coordinate round-trips, search highlights,
+	 * selection + copy permissions, jump-back history, link
+	 * hit-testing and action dispatch. */
+	{
+		struct test_hooks_state hs = { 0 };
+		const struct taos_viewer_hooks hooks = {
+			.on_action = test_on_action,
+			.on_copy = test_on_copy,
+			.on_link = test_on_link,
+			.data = &hs,
+		};
+		taos_viewer_set_hooks(&v, &hooks);
+		taos_viewer_set_page_sizes(&v, 3, PAGE_WS, PAGE_HS);
+		v.cache_budget = TAOS_CACHE_MAX_BYTES;
+		v.mode = TAOS_ZOOM;
+		v.zoom_scale = 1.25;
+		taos_viewer_set_view_size(&v, 800, 600);
+		taos_viewer_goto_page(&v, 0);
+
+		/* Coordinate round-trip at 0/90/180/270 rotations. */
+		int rots[4] = { 0, 90, 180, 270 };
+		for (int ri = 0; ri < 4; ri++) {
+			taos_viewer_set_rotation(&v, rots[ri]);
+			double cx = 0, cy = 0;
+			CHECK(taos_viewer_pt_to_canvas(&v, 0, 120.0, 240.0,
+				    &cx, &cy));
+			int out_p = -1;
+			double px = 0, py = 0;
+			CHECK(taos_viewer_canvas_to_pt(&v, (int)llround(cx),
+				    (int)llround(cy), 0, &out_p, &px, &py));
+			CHECK(out_p == 0 && fabs(px - 120.0) < 2.0 &&
+				fabs(py - 240.0) < 2.0);
+		}
+		taos_viewer_set_rotation(&v, 0);
+
+		/* Search matches, stepping, wrap-around and highlight draw. */
+		struct taos_image white = solid_image(765, 990, 0xffffffffu);
+		CHECK(white.px != NULL);
+		taos_viewer_set_image(&v, &white, 0, 1.25);
+		struct taos_find_match *ms = calloc(2, sizeof(*ms));
+		struct taos_rect_pt *rs = calloc(2, sizeof(*rs));
+		CHECK(ms != NULL && rs != NULL);
+		ms[0] = (struct taos_find_match){
+			.page = 0, .first_rect = 0, .rect_count = 1
+		};
+		ms[1] = (struct taos_find_match){
+			.page = 2, .first_rect = 1, .rect_count = 1
+		};
+		rs[0] = (struct taos_rect_pt){ 80, 80, 180, 110 };
+		rs[1] = (struct taos_rect_pt){ 40, 40, 140, 70 };
+		taos_viewer_set_search_results(&v, "tam", true, ms, 2, rs, 2);
+		CHECK(v.current_match == 0 && taos_viewer_page(&v) == 0);
+		s = atom_win_render(win);
+		CHECK(s != NULL);
+		/* Current match amber blend over white (0xffffff) tints red/green
+		 * higher than blue. */
+		bool tinted = false;
+		for (int y = 0; y < s->h && !tinted; y++)
+			for (int x = 0; x < s->w; x++) {
+				uint32_t p = s->px[(size_t)y *
+					(size_t)s->stride + (size_t)x];
+				unsigned rch = (p >> 16) & 0xffu;
+				unsigned bch = p & 0xffu;
+				if (rch > 0xe0 && bch < 0xb0 &&
+					(p & 0xffffffu) != 0xffffffu) {
+					tinted = true;
+					break;
+				}
+			}
+		CHECK(tinted);
+
+		CHECK(taos_viewer_key(&v, ATOM_KEY_N, 0)); /* 'n' -> match 2 */
+		CHECK(v.current_match == 1 && taos_viewer_page(&v) == 2);
+		CHECK(taos_viewer_key(&v, ATOM_KEY_N, 0)); /* wraps to match 1 */
+		CHECK(v.current_match == 0 && taos_viewer_page(&v) == 0);
+		CHECK(taos_viewer_key(&v, ATOM_KEY_N, ATOM_MOD_SHIFT)); /* 'N' */
+		CHECK(v.current_match == 1 && taos_viewer_page(&v) == 2);
+
+		/* No-text feedback. */
+		taos_viewer_set_search_results(&v, "missing", false, NULL, 0,
+			NULL, 0);
+		CHECK(atom_status_left_get(v.status) != NULL &&
+			strstr(atom_status_left_get(v.status),
+				"No selectable text") != NULL);
+
+		/* Selection, copy permissions and Escape clear. */
+		taos_viewer_goto_page(&v, 0);
+		struct taos_rect_pt *sr = calloc(1, sizeof(*sr));
+		char *stxt = strdup("selected fixture text");
+		sr[0] = (struct taos_rect_pt){ 80, 140, 240, 170 };
+		taos_viewer_set_selection(&v, 0, sr[0], true, sr, 1, stxt);
+		taos_viewer_set_permissions(&v, false);
+		CHECK(!taos_viewer_key(&v, ATOM_KEY_C, ATOM_MOD_CTRL) ||
+			hs.copy_count == 0);
+		CHECK(hs.copy_count == 0);
+		CHECK(atom_status_left_get(v.status) != NULL &&
+			strstr(atom_status_left_get(v.status),
+				"not permitted") != NULL);
+		taos_viewer_set_permissions(&v, true);
+		CHECK(taos_viewer_key(&v, ATOM_KEY_C, ATOM_MOD_CTRL));
+		CHECK(hs.copy_count == 1 &&
+			strcmp(hs.last_copied, "selected fixture text") == 0);
+		/* Selection blue tint appears on offscreen render. */
+		s = atom_win_render(win);
+		CHECK(s != NULL);
+		bool blue_sel = false;
+		for (int y = 0; y < s->h && !blue_sel; y++)
+			for (int x = 0; x < s->w; x++) {
+				uint32_t p = s->px[(size_t)y *
+					(size_t)s->stride + (size_t)x];
+				unsigned rch = (p >> 16) & 0xffu;
+				unsigned bch = p & 0xffu;
+				if (bch > 0xd0 && rch < 0xd0) {
+					blue_sel = true;
+					break;
+				}
+			}
+		CHECK(blue_sel);
+		CHECK(taos_viewer_key(&v, ATOM_KEY_ESC, 0));
+		CHECK(!v.has_selection);
+
+		/* Go-to-page jump history and Backspace return. */
+		taos_viewer_goto_page(&v, 0);
+		taos_viewer_goto_page_recorded(&v, 2, -1.0);
+		CHECK(taos_viewer_page(&v) == 2);
+		CHECK(taos_viewer_key(&v, ATOM_KEY_BACKSPACE, 0));
+		CHECK(taos_viewer_page(&v) == 0);
+
+		/* Link hit-testing under 0 and 90 degree rotation. */
+		struct taos_link *pl = calloc(1, sizeof(*pl));
+		pl[0] = (struct taos_link){
+			.rect = { 100, 100, 220, 130 },
+			.kind = TAOS_LINK_URI,
+			.dest_page = -1,
+			.dest_y_pt = -1.0,
+			.uri = strdup("https://example.org/"),
+			.note = strdup("External link: https://example.org/"),
+		};
+		taos_viewer_set_page_links(&v, 0, pl, 1);
+		taos_viewer_set_rotation(&v, 90);
+		double lcx = 0, lcy = 0;
+		CHECK(taos_viewer_pt_to_canvas(&v, 0, 150.0, 115.0,
+			    &lcx, &lcy));
+		const struct taos_link *hit = taos_viewer_link_at(&v,
+			(int)llround(lcx), (int)llround(lcy), NULL, NULL);
+		CHECK(hit != NULL && hit->kind == TAOS_LINK_URI);
+
+		/* Key action forwarding for find / goto / select-all. */
+		CHECK(taos_viewer_key(&v, ATOM_KEY_SLASH, 0));
+		CHECK(strcmp(hs.last_action, "find") == 0);
+		CHECK(taos_viewer_key(&v, ATOM_KEY_J, 0));
+		CHECK(strcmp(hs.last_action, "goto") == 0);
+		CHECK(taos_viewer_key(&v, ATOM_KEY_A, ATOM_MOD_CTRL));
+		CHECK(strcmp(hs.last_action, "select-all") == 0);
+		taos_viewer_set_hooks(&v, NULL);
 	}
 
 	taos_viewer_free(&v);

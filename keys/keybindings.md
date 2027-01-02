@@ -1,40 +1,53 @@
 # tam-taos keybindings
 
 Planned bindings follow the [shared Tamlinux keybinding standard](https://github.com/greenermoose/tam-idol/blob/dev/keys/keybindings.md).
-The phase plans specify actions and the implementation will record
-the actual bindings here. Prioritize keyboard access to open, find,
-page navigation, zoom, selection, save, undo and redo. Focused text
-fields must receive text input and standard editing commands; avoid
-conflicts with compositor-owned chords.
+User overrides load from `~/.config/tamlinux/keys/standard.keys` and
+`~/.config/tamlinux/keys/tam-taos.keys` (via `libtam-tui`) and can be
+inspected with `tam-taos --binds`.
 
-## Actual bindings (W8, canvas focused)
+## Actual bindings (0.3.0, canvas focused)
 
 Canvas keys apply when the canvas has keyboard focus; while a text
-entry has focus, keys keep their text meaning (including Space).
-The canvas takes focus automatically when a document opens, so
-canvas keys work at once after Open. Tam-atom focus moves only by
-keyboard (Tab / Shift-Tab; Shift-Tab from the path entry reaches
-the canvas) - clicking the canvas does not focus it.
-Pages form one continuous stack: scrolling crosses page boundaries
-and the current page (page label) is the page at the viewport
-centre. Page jumps align the target page top with the viewport top
-and, in a fit mode, refit against the target page.
+entry (PDF path, password, or the find / go-to bar) has focus, typing
+and `Ctrl+C` / `Ctrl+A` keep their text-entry meaning.
+Window-wide shortcuts (`Ctrl+F`, `Ctrl+E`, `Ctrl+G`, `Ctrl+Q`, `Ctrl+O`)
+work from anywhere in the window; `Meta+G` opens the Guide everywhere
+on the desktop.
 
-| Key | Action |
-|---|---|
-| Page Down, Space | Next page (jump) |
-| Page Up | Previous page (jump) |
-| Home / End | First / last page (jump) |
-| Up / Down | Scroll the stack up/down, across pages |
-| Left / Right | Scroll horizontally inside a page wider than the viewport; at the horizontal edge (or when the page fits) previous/next page (jump) |
-| `+` / `=` or keypad `+` | Zoom in (×1.25), centre point preserved |
-| `-` or keypad `-` | Zoom out (÷1.25), centre point preserved |
-| `0` | Fit page (against the current page) |
-| `R` | Rotate view 90 degrees clockwise (0/90/180/270, display only) |
+Pages form one continuous stack: scrolling crosses page boundaries and
+the current page (page label) is the page at the viewport centre. Page
+jumps align the target page top with the viewport top and, in a fit mode,
+refit against the target page.
 
-Mouse wheel over the canvas scrolls the stack vertically, across
-page boundaries (a horizontal-axis scroll event scrolls
-horizontally into oversized pages). The Prev/Next, Fit page, Fit
-width, Zoom -/+ and Rotate buttons mirror these actions. The
-zoom percentage shows the view rotation (for example `125%, 90°`)
-whenever it is not 0.
+| Key | Action | Description |
+|---|---|---|
+| `Ctrl+F`, `/` | `find` | Open the Find bar to search across pages |
+| `n` | `find-next` | Jump to the next search match |
+| `N` | `find-prev` | Jump to the previous search match |
+| `j` | `goto` | Go to a 1-based page number or PDF page label |
+| `Backspace` | `link-back` | Return to the page before a link or go-to jump |
+| `Ctrl+C` | `copy` | Copy selected text to the clipboard (when permitted) |
+| `Ctrl+A` | `select-all` | Select all text on the current page |
+| `Escape` | `cancel-mode` | Clear the active selection or search highlights |
+| `PageDown`, `Space` | `next-page` | Next page (jump) |
+| `PageUp`, `b` | `prev-page` | Previous page (jump) |
+| `Home` | `first-page` | First page (jump) |
+| `End` | `last-page` | Last page (jump) |
+| `Up`, `Down` | `scroll-up` / `scroll-down` | Scroll the stack up or down across pages |
+| `Left`, `Right` | `scroll-left` / `scroll-right` | Scroll horizontally inside an oversized page, or jump prev/next page at the edge |
+| `+`, `=` | `zoom-in` | Zoom in (×1.25), centre point preserved |
+| `-` | `zoom-out` | Zoom out (÷1.25), centre point preserved |
+| `0` | `fit-page` | Fit page against the current reference page |
+| `R`, `r` | `rotate` | Rotate view 90 degrees clockwise (0/90/180/270, display only) |
+| `Ctrl+O` | `open` | Focus the PDF path entry |
+| `Ctrl+E` | `execute` | Open the Commands menu |
+| `Ctrl+G`, `g` | `guidance` | Open the shared Guide |
+| `Ctrl+Q`, `q` | `quit` | Quit `tam-taos` |
+
+## Pointer controls
+
+- **Left drag** on the canvas selects text on the clicked page and highlights it.
+- **Left click** (movement `<= 4` px) on a PDF link follows internal page / named destinations or opens a confirmation dialog (`atom_confirm`) before launching external `http://`, `https://`, or `mailto:` links via `tam-open`.
+- **Hover** over a link changes the pointer cursor and previews the destination in the status line.
+- **Mouse wheel** scrolls vertically across page boundaries (or horizontally on horizontal-axis wheel events).
+- **Navigation buttons** (`Prev`, `Page`, `Next`, `Fit page`, `Fit width`, `Zoom -`, `Zoom +`, `Rotate`, `Find`, `Copy`) mirror keyboard actions and respond to both mouse click and keyboard activation.

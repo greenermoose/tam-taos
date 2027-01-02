@@ -9,6 +9,7 @@
 #define TAOS_DOCUMENT_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 typedef struct taos_document taos_document;
@@ -17,6 +18,35 @@ struct taos_image {
 	uint32_t *px; /* 0xAARRGGBB, premultiplied alpha (Cairo ARGB32) */
 	int w, h;
 	int stride; /* pixels */
+};
+
+/* Rectangle or anchor/cursor pair in canonical top-down displayed page
+ * points (origin at top-left of Poppler's displayed page, /Rotate and
+ * /CropBox already applied, before taos_viewer view rotation). */
+struct taos_rect_pt {
+	double x1, y1, x2, y2;
+};
+
+struct taos_find_match {
+	int page;       /* 0-based */
+	int first_rect; /* index into the caller's rect array */
+	int rect_count; /* >= 1; multi-line matches share one entry */
+};
+
+enum taos_link_kind {
+	TAOS_LINK_NONE = 0,
+	TAOS_LINK_GOTO_PAGE,
+	TAOS_LINK_URI,
+	TAOS_LINK_UNSUPPORTED
+};
+
+struct taos_link {
+	struct taos_rect_pt rect; /* canonical top-down displayed points */
+	enum taos_link_kind kind;
+	int dest_page;    /* 0-based for TAOS_LINK_GOTO_PAGE, else -1 */
+	double dest_y_pt; /* top-down offset on dest_page, or < 0 if unset */
+	char *uri;        /* owned, for TAOS_LINK_URI */
+	char *note;       /* owned destination label or refusal reason */
 };
 
 enum taos_open_status {
@@ -75,6 +105,47 @@ bool taos_document_render_tile(const taos_document *doc, int page,
 
 /* Extracted page text (owned by the caller), or NULL. */
 char *taos_document_page_text(const taos_document *doc, int page);
+
+/* True when document permissions permit copying text. */
+bool taos_document_can_copy(const taos_document *doc);
+
+/* True when page has any extractable non-whitespace text. */
+bool taos_document_page_has_text(const taos_document *doc, int page);
+
+/* PDF /PageLabels label for page (owned by caller), or NULL if none. */
+char *taos_document_page_label(const taos_document *doc, int page);
+
+/* Resolve a user page query (PDF page label or 1-based page number)
+ * into a 0-based page index. */
+bool taos_document_resolve_page(const taos_document *doc, const char *query,
+	int *page_out);
+
+/* Search page for UTF-8 query (case-insensitive, multi-line). Returns
+ * true on success (including 0 matches) and allocates caller-owned
+ * *matches_out and *rects_out (free() both). */
+bool taos_document_find_page(const taos_document *doc, int page,
+	const char *query, struct taos_find_match **matches_out,
+	int *match_count_out, struct taos_rect_pt **rects_out,
+	int *rect_count_out);
+
+/* Extract selected text between selection anchor (x1, y1) and cursor
+ * (x2, y2) in canonical top-down displayed points. Returns owned string
+ * (free()), or NULL when empty / unavailable. */
+char *taos_document_selected_text(const taos_document *doc, int page,
+	struct taos_rect_pt selection);
+
+/* Extract highlight rectangles in canonical top-down displayed points
+ * for selection anchor (x1, y1) to cursor (x2, y2). Caller free()s
+ * *rects_out. */
+bool taos_document_selection_rects(const taos_document *doc, int page,
+	struct taos_rect_pt selection, struct taos_rect_pt **rects_out,
+	int *rect_count_out);
+
+/* Extract link mappings on page in canonical top-down displayed points.
+ * Caller frees with taos_links_free(). */
+bool taos_document_page_links(const taos_document *doc, int page,
+	struct taos_link **links_out, int *count_out);
+void taos_links_free(struct taos_link *links, int count);
 
 void taos_image_free(struct taos_image *img);
 
